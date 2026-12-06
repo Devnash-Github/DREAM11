@@ -48,7 +48,7 @@ export function useChat({ onComplete } = {}) {
     try {
       const { data } = await api.get('/chat/history');
       if (!touchedRef.current) {
-        setMessages((data.messages || []).map((m) => ({ id: newId(), role: m.role, text: m.text || '', titles: m.titles || [] })));
+        setMessages((data.messages || []).map((m) => ({ id: newId(), role: m.role, text: m.text || '', titles: m.titles || [], content: m.content || [] })));
       }
     } catch { /* an empty chat is fine; sending still works */ }
     setHistoryLoaded(true);
@@ -86,6 +86,8 @@ export function useChat({ onComplete } = {}) {
           patch(botId, (m) => ({ pending: false, text: m.text + data.text }));
         } else if (event === 'titles' && Array.isArray(data.titles)) {
           patch(botId, (m) => ({ titles: mergeTitles(m.titles, data.titles) }));
+        } else if (event === 'content' && Array.isArray(data.items)) {
+          patch(botId, () => ({ content: data.items }));
         } else if (event === 'error') {
           ended = true;
           fail(data.message || GENERIC_ERROR);

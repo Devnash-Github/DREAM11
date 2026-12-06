@@ -58,8 +58,8 @@ export default function ChatInput({ streaming, onSend, onStop, onMicStart, input
     <div className="px-3 pt-2 pb-3 border-t border-white/10">
       {mic.error && <p role="alert" className="text-xs text-red-300 mb-2 px-1">{mic.error}</p>}
       {mic.listening && (
-        <p className="flex items-center gap-2 text-xs text-pink-300 mb-2 px-1" role="status">
-          <span className="relative flex w-2 h-2"><span className="absolute inset-0 rounded-full bg-pink-500 animate-ping" /><span className="relative w-2 h-2 rounded-full bg-pink-500" /></span>
+        <p className="flex items-center gap-2 text-xs text-[#ff8a8a] mb-2 px-1" role="status">
+          <span className="relative flex w-2 h-2"><span className="absolute inset-0 rounded-full bg-brand-live animate-ping" /><span className="relative w-2 h-2 rounded-full bg-brand-live" /></span>
           Listening…
         </p>
       )}
@@ -83,7 +83,7 @@ export default function ChatInput({ streaming, onSend, onStop, onMicStart, input
                 onClick={() => setLang((l) => (l === 'en' ? 'hi' : 'en'))}
                 disabled={mic.listening}
                 aria-label={`Voice language: ${lang === 'en' ? 'English' : 'Hindi'}. Tap to switch.`}
-                className="h-8 px-1.5 rounded-md text-[11px] font-semibold text-hotstar-gray hover:text-white disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="h-8 px-1.5 rounded-md text-[11px] font-semibold text-brand-muted hover:text-white disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <span className={lang === 'en' ? 'text-white' : ''}>EN</span> | <span className={lang === 'hi' ? 'text-white' : ''}>हि</span>
               </button>
@@ -93,7 +93,7 @@ export default function ChatInput({ streaming, onSend, onStop, onMicStart, input
                 disabled={streaming && !mic.listening}
                 aria-label={mic.listening ? 'Stop listening' : 'Speak your question'}
                 aria-pressed={mic.listening}
-                className={`w-8 h-8 rounded-full flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors ${mic.listening ? 'bg-pink-600 text-white animate-pulse' : 'text-gray-300 hover:bg-white/10 disabled:opacity-40'}`}
+                className={`w-8 h-8 rounded-full flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors ${mic.listening ? 'bg-brand-red text-white animate-pulse' : 'text-gray-300 hover:bg-white/10 disabled:opacity-40'}`}
               >
                 <BsMicFill size={15} />
               </button>
@@ -117,7 +117,7 @@ export default function ChatInput({ streaming, onSend, onStop, onMicStart, input
         )}
       </div>
       {value.length >= COUNTER_AT && (
-        <p className={`text-[11px] text-right mt-1 pr-1 ${value.length >= MAX_LEN ? 'text-red-300' : 'text-hotstar-gray'}`}>{value.length}/{MAX_LEN}</p>
+        <p className={`text-[11px] text-right mt-1 pr-1 ${value.length >= MAX_LEN ? 'text-red-300' : 'text-brand-muted'}`}>{value.length}/{MAX_LEN}</p>
       )}
     </div>
   );

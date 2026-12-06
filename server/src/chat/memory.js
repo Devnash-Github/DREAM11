@@ -5,11 +5,13 @@ const MAX_MESSAGES = 20;      // 10 turns (user + bot), used both for the model 
 const key = (userId) => `chat:conv:${userId}`;
 
 const isTitle = (t) => t && Number.isInteger(t.tmdbId) && (t.mediaType === 'movie' || t.mediaType === 'tv') && typeof t.title === 'string';
+const isContent = (c) => c && ['replay', 'highlight'].includes(c.kind) && /^[a-f0-9]{24}$/i.test(c.id) && typeof c.title === 'string';
 
 function clean(m) {
   if (!m || (m.role !== 'user' && m.role !== 'bot') || typeof m.text !== 'string') return null;
   const out = { role: m.role, text: m.text.slice(0, 4000) };
   if (m.role === 'bot' && Array.isArray(m.titles) && m.titles.length) out.titles = m.titles.filter(isTitle).slice(0, 8);
+  if (m.role === 'bot' && Array.isArray(m.content) && m.content.length) out.content = m.content.filter(isContent).slice(0, 8);
   return out;
 }
 
@@ -23,9 +25,9 @@ export async function loadMessages(userId) {
 }
 
 /** Append one finished exchange (text and title cards only, never tool payloads), trimmed on write. */
-export async function saveExchange(userId, userText, botText, titles = []) {
+export async function saveExchange(userId, userText, botText, titles = [], content = []) {
   const messages = await loadMessages(userId);
-  messages.push({ role: 'user', text: userText }, { role: 'bot', text: botText, ...(titles.length && { titles }) });
+  messages.push({ role: 'user', text: userText }, { role: 'bot', text: botText, ...(titles.length && { titles }), ...(content.length && { content }) });
   const trimmed = messages.map(clean).filter(Boolean).slice(-MAX_MESSAGES);
   try { await redis.set(key(userId), JSON.stringify(trimmed), 'EX', TTL_SECONDS); } catch { /* memory is best effort */ }
 }

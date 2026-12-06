@@ -51,7 +51,7 @@ function HoverPopup({ item, anchorRect, onClose }) {
     >
       <div
         className="rounded-xl overflow-hidden shadow-2xl border border-white/10 animate-slide-up"
-        style={{ background: '#18181b' }}
+        style={{ background: '#1D1D1D' }}
       >
         {/* Backdrop / thumbnail */}
         <div className="relative" style={{ aspectRatio: '16/9' }}>
@@ -65,7 +65,7 @@ function HoverPopup({ item, anchorRect, onClose }) {
             className="w-full h-full object-cover"
           />
           {/* gradient overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#18181b] via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1D1D1D] via-transparent to-transparent" />
 
           {/* Centered play button */}
           <button
@@ -93,7 +93,7 @@ function HoverPopup({ item, anchorRect, onClose }) {
               <span className="text-gray-400 text-xs">{year}</span>
             )}
             {item.vote_average > 0 && (
-              <span className="flex items-center gap-0.5 text-yellow-400 text-xs font-semibold">
+              <span className="flex items-center gap-0.5 text-brand-gold text-xs font-semibold">
                 <AiFillStar size={11} />
                 {rating}
               </span>
@@ -114,8 +114,8 @@ function HoverPopup({ item, anchorRect, onClose }) {
           <div className="flex items-center gap-2">
             <button
               onClick={() => requireAuth(goDetail)}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-white text-xs font-semibold transition-opacity hover:opacity-90"
-              style={{ background: 'linear-gradient(92.7deg, #1492ff 0%, #0860c4 50%, #eb0066 100%)' }}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-brand-on text-xs font-semibold transition-opacity hover:opacity-90"
+              style={{ background: 'linear-gradient(135deg, #E50914 0%, #C40018 100%)' }}
             >
               <BsPlayFill size={14} />
               Play
@@ -125,7 +125,7 @@ function HoverPopup({ item, anchorRect, onClose }) {
               className="flex items-center justify-center p-2 rounded-lg bg-white/8 border border-white/10 text-white hover:bg-white/15 transition-colors"
               title={inWatchlist ? 'Remove from watchlist' : 'Add to watchlist'}
             >
-              {inWatchlist ? <BsBookmarkFill size={13} className="text-blue-400" /> : <BsPlusLg size={13} />}
+              {inWatchlist ? <BsBookmarkFill size={13} className="text-brand-red" /> : <BsPlusLg size={13} />}
             </button>
             <button
               onClick={goDetail}
@@ -143,7 +143,7 @@ function HoverPopup({ item, anchorRect, onClose }) {
 }
 
 /**
- * Reusable content card with hover-expand popup (like Hotstar/Netflix).
+ * Reusable content card with hover-expand popup (streaming-app style).
  * `clip` variant: 16:9, play icon bottom-left, optional `badge` bottom-right, title below the card.
  */
 export default function ContentCard({ item, variant = 'poster', badge }) {
@@ -153,16 +153,6 @@ export default function ContentCard({ item, variant = 'poster', badge }) {
   const cardRef = useRef(null);
   const timerRef = useRef(null);
   const navigate = useNavigate();
-
-  if (!item) return null;
-
-  const mediaType = item.media_type || (item.title ? 'movie' : 'tv');
-  const title = getTitle(item);
-
-  const wide = variant !== 'poster';
-  const imgSrc = wide
-    ? getBackdropUrl(item.backdrop_path, 'sm')
-    : getPosterUrl(item.poster_path, 'md');
 
   const handleMouseEnter = useCallback(() => {
     timerRef.current = setTimeout(() => {
@@ -184,6 +174,17 @@ export default function ContentCard({ item, variant = 'poster', badge }) {
     clearTimeout(timerRef.current);
     setHoverPopup(false);
   }, []);
+
+  // Early return only after every hook has run (rules of hooks).
+  if (!item) return null;
+
+  const mediaType = item.media_type || (item.title ? 'movie' : 'tv');
+  const title = getTitle(item);
+
+  const wide = variant !== 'poster';
+  const imgSrc = wide
+    ? getBackdropUrl(item.backdrop_path, 'sm')
+    : getPosterUrl(item.poster_path, 'md');
 
   return (
     <>
@@ -223,7 +224,7 @@ export default function ContentCard({ item, variant = 'poster', badge }) {
 
       {variant === 'clip' && (
         <p
-          className="mt-2 px-1 sm:px-3 text-base sm:text-[17px] leading-snug text-[#e1e6f0] line-clamp-2 cursor-pointer"
+          className="mt-2 px-1 sm:px-3 text-base sm:text-[17px] leading-snug text-[#EDEDED] line-clamp-2 cursor-pointer"
           onClick={() => navigate(`/detail/${mediaType}/${item.id}`)}
         >
           {title}

@@ -10,11 +10,11 @@ import ChatInput from './ChatInput';
 import ChatLauncher from './ChatLauncher';
 
 const SEEN_KEY = 'hs_chat_seen';
-const SUGGESTIONS = ['Suggest a thriller', 'Something like my list', 'What’s new this week?', 'Any matches today?'];
+const SUGGESTIONS = ['Which cricket replays can I watch?', 'Show football highlights', 'What matches are upcoming?', 'Do we have hockey recordings?'];
 const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 const isMobile = () => window.matchMedia('(max-width: 767px)').matches;
 
-/** Floating "Ask Filmy" button + chat panel. Mounted for signed-in users only (guests get GuestChatButton). */
+/** Floating "Ask Sporty" button + chat panel. Mounted for signed-in users only (guests get GuestChatButton). */
 export default function ChatWidget() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -90,14 +90,14 @@ export default function ChatWidget() {
           role="dialog"
           aria-label={`${BOT_NAME} chat`}
           onKeyDown={onKeyDown}
-          className="fixed z-[60] inset-0 md:inset-auto md:top-6 md:bottom-6 md:right-6 md:w-[400px] flex flex-col bg-[#14151a] md:bg-[#14151a]/95 md:backdrop-blur-xl md:rounded-2xl md:border border-white/10 md:shadow-2xl md:shadow-black/60 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:p-0 animate-fade-in"
+          className="fixed z-[60] inset-0 md:inset-auto md:top-6 md:bottom-6 md:right-6 md:w-[400px] flex flex-col bg-[#121212] md:bg-[#121212]/95 md:backdrop-blur-xl md:rounded-2xl md:border border-white/10 md:shadow-2xl md:shadow-black/60 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:p-0 animate-fade-in"
         >
           <header className="flex items-center gap-3 px-4 py-3 border-b border-white/10">
             <LogoMark size={36} />
             <div className="flex-1 min-w-0">
               <h2 className="text-white font-bold leading-tight">{BOT_NAME}</h2>
-              <p className="text-xs text-hotstar-gray truncate">
-                {voice.speaking ? <span className="text-pink-300">Speaking…</span> : 'Your movie & show buddy'}
+              <p className="text-xs text-brand-muted truncate">
+                {voice.speaking ? <span className="text-[#ff8a8a]">Speaking…</span> : 'Your sports companion'}
               </p>
             </div>
             {voice.supported && (
@@ -108,7 +108,7 @@ export default function ChatWidget() {
                 aria-label={voice.enabled ? `Turn off ${BOT_NAME}'s voice` : `Turn on ${BOT_NAME}'s voice`}
                 className={`w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 outline-none focus-visible:ring-2 focus-visible:ring-white ${voice.enabled ? 'text-white' : 'text-gray-500'}`}
               >
-                {voice.enabled ? <BsVolumeUpFill size={18} className={voice.speaking ? 'animate-pulse text-pink-300' : ''} /> : <BsVolumeMuteFill size={18} />}
+                {voice.enabled ? <BsVolumeUpFill size={18} className={voice.speaking ? 'animate-pulse text-[#ff8a8a]' : ''} /> : <BsVolumeMuteFill size={18} />}
               </button>
             )}
             <button
@@ -136,7 +136,7 @@ export default function ChatWidget() {
               <div className="h-full flex flex-col items-center justify-center text-center px-2">
                 <LogoMark size={56} />
                 <h3 className="mt-4 text-lg font-bold text-white">Hi, I'm {BOT_NAME}!</h3>
-                <p className="mt-1 text-sm text-hotstar-gray max-w-[260px]">Tell me what you're in the mood for and I'll find something to watch.</p>
+                <p className="mt-1 text-sm text-brand-muted max-w-[260px]">Ask me about matches, teams, tournaments, replays and highlights.</p>
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
                   {SUGGESTIONS.map((s) => (
                     <button

@@ -12,6 +12,7 @@ export async function publicUser(u) {
   return {
     id: String(u._id), name: u.name, email: u.email, avatar,
     hasPassword: Boolean(u.passwordHash), createdAt: u.createdAt,
+    role: u.role === 'admin' ? 'admin' : 'user', // UI hint only; the server re-checks on every admin request
   };
 }
 

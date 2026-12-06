@@ -1,4 +1,6 @@
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import { User } from '../db/models.js';
 import { env } from '../config/env.js';
 import { AppError } from './errors.js';
 
@@ -22,5 +24,20 @@ export function requireAuth(req, res, next) {
     next();
   } catch {
     next(new AppError(401, 'Invalid or expired access token'));
+  }
+}
+
+/**
+ * Admin gate; use after requireAuth. The role is read from the database on every request (not from the
+ * JWT), so revoking admin takes effect immediately and a token can never claim a role it doesn't have.
+ */
+export async function requireAdmin(req, res, next) {
+  try {
+    const user = mongoose.isValidObjectId(req.userId) ? await User.findById(req.userId).select('role').lean() : null;
+    if (!user) return next(new AppError(401, 'Account no longer exists'));
+    if (user.role !== 'admin') return next(new AppError(403, 'Admin access required'));
+    next();
+  } catch (err) {
+    next(err);
   }
 }

@@ -1,171 +1,172 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../api/client';
-import HeroBanner from '../components/ui/HeroBanner';
-import ContentRow from '../components/ui/ContentRow';
-import FixtureCard, { tileBackground } from '../components/sports/FixtureCard';
-import { SPORTS_CATEGORIES } from '../constants';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { IoCalendarOutline, IoCompass, IoFlash } from 'react-icons/io5';
+import { useFixtures, isActive, isUpcoming, isFinished } from '../hooks/useFixtures';
+import { useHighlights } from '../hooks/useHighlights';
+import { SPORTS, SPORT_BY_KEY, PRIMARY_SPORTS, OTHER_SPORTS, sportLabel } from '../constants/sports';
+import FixtureCard from '../components/sports/FixtureCard';
+import SportArt from '../components/sports/SportArt';
+import { mediaUrl, getRecordings } from '../api/highlights';
+import HighlightCard from '../components/highlights/HighlightCard';
+import Rail from '../components/ui/Rail';
+import EmptyState from '../components/ui/EmptyState';
+import NotFound from './NotFound';
+import { CardSkeleton } from '../components/ui/LoadingSpinner';
 
-const ENDED = ['finished', 'off'];
+const FILTERS = ['cricket', 'football', 'tennis', 'basketball', 'badminton', 'hockey', 'kabaddi'];
 const MAX_TOURNAMENTS = 12;
 
-// Reuses the home-page chip look: white when active, soft grey otherwise.
-function Chip({ active, onClick, children }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex-shrink-0 h-10 px-5 rounded-full text-sm font-medium transition-colors ${
-        active ? 'bg-white text-black' : 'bg-white/10 text-[#e1e6f0] hover:bg-white/20'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
+const matchesSport = (sport) => (e) => (
+  !sport ? true : sport === 'other' ? !PRIMARY_SPORTS.includes(e.sport) : e.sport === sport
+);
 
+/** /explore (all sports) and /sports/:sport (one sport; "other" = everything except cricket & football). */
 export default function Sports() {
-  const [sport, setSport] = useState(null); // SPORTS_CATEGORIES entry or null = all
-  const [league, setLeague] = useState(null);
-  const [fixtures, setFixtures] = useState({ events: [], partial: false });
-  const [fixturesLoading, setFixturesLoading] = useState(true);
-  const [titles, setTitles] = useState({ movies: [], shows: [] });
-  const [titlesLoading, setTitlesLoading] = useState(true);
-  const matchesRef = useRef(null);
+  const { sport } = useParams();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const league = params.get('league');
+  const fixtures = useFixtures();
+  const highlights = useHighlights({ sport: sport || undefined }, 12);
+  const [recordings, setRecordings] = useState([]);
 
-  // Fixtures for every sport load once; the chips filter them client-side.
-  useEffect(() => {
-    api.get('/sports/fixtures')
-      .then((res) => setFixtures(res.data))
-      .catch(() => {})
-      .finally(() => setFixturesLoading(false));
-  }, []);
-
-  // TMDB sports titles are fetched per sport (cached server-side).
   useEffect(() => {
     let stale = false;
-    setTitlesLoading(true);
-    api.get('/sports/titles', { params: sport ? { sport: sport.name.toLowerCase() } : {} })
-      .then((res) => { if (!stale) setTitles(res.data); })
-      .catch(() => { if (!stale) setTitles({ movies: [], shows: [] }); })
-      .finally(() => { if (!stale) setTitlesLoading(false); });
+    getRecordings(sport && sport !== 'other' ? { sport } : {})
+      .then((r) => { if (!stale) setRecordings(sport === 'other' ? r.items.filter((v) => !PRIMARY_SPORTS.includes(v.sport)) : r.items); })
+      .catch(() => { if (!stale) setRecordings([]); });
     return () => { stale = true; };
   }, [sport]);
 
-  const sportEvents = useMemo(
-    () => fixtures.events.filter((e) => !sport || e.sport === sport.name.toLowerCase()),
-    [fixtures, sport],
-  );
-
-  // "Popular Tournaments" = leagues that actually have fixtures right now, busiest first.
+  const sportEvents = useMemo(() => fixtures.events.filter(matchesSport(sport)), [fixtures.events, sport]);
   const tournaments = useMemo(() => {
-    const byLeague = new Map();
+    const by = new Map();
     sportEvents.forEach((e) => {
       if (!e.league) return;
-      const t = byLeague.get(e.league) || { id: e.league, name: e.league, sport: e.sport, count: 0 };
+      const t = by.get(e.league) || { name: e.league, sport: e.sport, count: 0 };
       t.count += 1;
-      byLeague.set(e.league, t);
+      by.set(e.league, t);
     });
-    return [...byLeague.values()].sort((a, b) => b.count - a.count).slice(0, MAX_TOURNAMENTS);
+    return [...by.values()].sort((a, b) => b.count - a.count).slice(0, MAX_TOURNAMENTS);
   }, [sportEvents]);
 
+  if (sport && !SPORT_BY_KEY[sport]) return <NotFound />;
+
   const shown = sportEvents.filter((e) => !league || e.league === league);
-  const upcoming = shown.filter((e) => !ENDED.includes(e.status));
-  const results = shown.filter((e) => e.status === 'finished');
-
-  // Hero: the most popular real sports titles with a description, movies and shows interleaved.
-  const heroItems = useMemo(() => {
-    const merged = [];
-    for (let i = 0; i < 6; i++) {
-      if (titles.movies[i]) merged.push(titles.movies[i]);
-      if (titles.shows[i]) merged.push(titles.shows[i]);
-    }
-    return merged.filter((t) => t.overview).slice(0, 8);
-  }, [titles]);
-
-  const pickSport = (s) => { setSport(s); setLeague(null); };
+  const live = shown.filter(isActive);
+  const upcoming = shown.filter(isUpcoming);
+  const results = shown.filter(isFinished);
+  const info = sport ? SPORT_BY_KEY[sport] : null;
+  const HeaderIcon = info?.Icon || IoCompass;
+  const headerImage = mediaUrl(highlights.items.find((c) => c.thumbnailUrl)?.thumbnailUrl);
   const pickLeague = (name) => {
-    setLeague(name);
-    matchesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const next = new URLSearchParams(params);
+    if (name) next.set('league', name); else next.delete('league');
+    setParams(next, { replace: true });
   };
+  const noFixtureSource = sport && !info.fixtures && sport !== 'other';
 
-  const noFixtures = !fixturesLoading && upcoming.length === 0 && results.length === 0;
+  const fixtureRail = (title, list, icon, emptyTitle) => (
+    <Rail title={title} itemClass="w-[290px] sm:w-[320px]">
+      {fixtures.loading ? [<CardSkeleton key="s" count={3} wide />]
+        : list.length ? list.map((e) => <FixtureCard key={e.id} event={e} />)
+          : [(
+            <div key="empty" className="w-[min(560px,calc(100vw-2rem))]">
+              <EmptyState compact icon={icon} title={emptyTitle}>
+                {noFixtureSource ? `Our fixtures provider doesn't cover ${info.label} yet.`
+                  : fixtures.partial ? 'Our fixtures provider is busy, so this may be incomplete. Check back in a minute.'
+                    : 'Nothing in our data for yesterday, today or tomorrow.'}
+              </EmptyState>
+            </div>
+          )]}
+    </Rail>
+  );
 
   return (
-    <main className={`min-h-screen bg-hotstar-bg pb-12 ${heroItems.length || titlesLoading ? '' : 'pt-24'}`}>
-      <HeroBanner key={sport?.id || "all"} items={heroItems} loading={titlesLoading && !heroItems.length} />
+    <div className="pb-6">
+      {/* Cinematic sport banner: real highlight frame when one exists, otherwise stage art */}
+      <header className="relative overflow-hidden border-b border-brand-line mb-6">
+        <SportArt sport={sport && sport !== 'other' ? sport : 'football'} image={headerImage} />
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, #080808 0%, rgba(8,8,8,0.85) 40%, rgba(8,8,8,0.2) 100%)' }} />
+        <div className="absolute inset-0 bg-gradient-to-t from-brand-bg to-transparent" />
+        <div className="relative page-x pt-14 pb-8 sm:pt-20 sm:pb-10 flex items-end gap-4">
+          <span className="hidden sm:flex w-14 h-14 rounded-2xl bg-brand-red text-white items-center justify-center flex-shrink-0 shadow-red-glow -skew-x-6"><HeaderIcon size={30} className="skew-x-6" /></span>
+          <div className="min-w-0">
+            <p className="eyebrow mb-1">{sport ? 'Sport' : 'All sports'}</p>
+            <h1 className="headline text-white text-5xl sm:text-7xl">{info ? info.label : 'Explore sports'}</h1>
+            <p className="text-sm text-brand-muted mt-2">
+              {sport === 'other' ? 'Tennis, badminton, hockey, kabaddi, basketball and more' : 'Live matches, fixtures, results and highlights'}
+            </p>
+          </div>
+        </div>
+      </header>
 
       {/* Sport filter */}
-      <div className="px-4 sm:px-8 lg:px-12 pt-6 pb-8 flex gap-2.5 overflow-x-auto">
-        <Chip active={!sport} onClick={() => pickSport(null)}>All Sports</Chip>
-        {SPORTS_CATEGORIES.map((c) => (
-          <Chip key={c.id} active={sport?.id === c.id} onClick={() => pickSport(c)}>{c.name}</Chip>
+      <div className="page-x flex gap-2 overflow-x-auto no-scrollbar pb-1 mb-6" role="group" aria-label="Filter by sport">
+        <button className={`chip ${!sport ? 'chip-on' : 'chip-off'}`} aria-pressed={!sport} onClick={() => navigate('/explore')}>All</button>
+        {FILTERS.map((key) => (
+          <button key={key} className={`chip ${sport === key ? 'chip-on' : 'chip-off'}`} aria-pressed={sport === key} onClick={() => navigate(`/sports/${key}`)}>
+            {sportLabel(key)}
+          </button>
         ))}
+        <button className={`chip ${sport === 'other' ? 'chip-on' : 'chip-off'}`} aria-pressed={sport === 'other'} onClick={() => navigate('/sports/other')}>Other</button>
       </div>
 
-      {/* Popular Tournaments: text tiles built from real fixtures (no logos) */}
-      {tournaments.length > 0 && (
-        <section className="px-4 sm:px-8 lg:px-12 mb-10">
-          <h2 className="section-title">Popular Tournaments</h2>
-          <div className="flex gap-2.5 overflow-x-auto pb-1">
-            {tournaments.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => pickLeague(league === t.name ? null : t.name)}
-                aria-pressed={league === t.name}
-                className={`flex-shrink-0 w-56 sm:w-[246px] aspect-video rounded-lg flex items-center justify-center p-4 text-center text-lg font-bold leading-tight text-white transition-all hover:brightness-125 ${
-                  league === t.name ? 'ring-2 ring-white' : ''
-                }`}
-                style={{ background: tileBackground(t.sport) }}
-              >
-                <span className="line-clamp-3">{t.name}</span>
-              </button>
+      {/* Sport categories (only on the all-sports and "other" views) */}
+      {(!sport || sport === 'other') && (
+        <section className="page-x mb-8">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {(sport === 'other' ? [...OTHER_SPORTS, SPORT_BY_KEY.other] : SPORTS).filter((s) => s.key !== sport).map((s) => (
+              <Link key={s.key} to={`/sports/${s.key}`} className="card flex items-center gap-3 px-4 h-16 hover:border-brand-red/60 hover:bg-brand-red/[0.06] transition-colors">
+                <s.Icon size={22} className="text-brand-red" />
+                <span className="text-sm font-semibold text-white truncate">{s.label}</span>
+              </Link>
             ))}
           </div>
         </section>
       )}
 
-      {/* Real fixtures and results */}
-      <div ref={matchesRef} className="scroll-mt-24">
-        {league && (
-          <div className="px-4 sm:px-8 lg:px-12 mb-4 flex items-center gap-3 text-sm text-[#a8aeba]">
-            Showing {league}
-            <button onClick={() => setLeague(null)} className="text-white underline underline-offset-2">Clear</button>
-          </div>
-        )}
-        <ContentRow
-          title="Live & Upcoming"
-          items={upcoming}
-          loading={fixturesLoading}
-          cardVariant="clip"
-          renderItem={(e) => <FixtureCard event={e} />}
-        />
-        <ContentRow
-          title="Latest Results"
-          items={results}
-          cardVariant="clip"
-          renderItem={(e) => <FixtureCard event={e} />}
-        />
-      </div>
-
-      {noFixtures && (
-        <section className="px-4 sm:px-8 lg:px-12 mb-10">
-          <h2 className="section-title">Live & Upcoming</h2>
-          <div className="rounded-lg bg-white/5 px-5 py-8 text-center text-[#a8aeba]">
-            <p className="text-white font-semibold mb-1">
-              No fixtures right now{sport ? ` for ${sport.name}` : ''}
-            </p>
-            <p className="text-sm">
-              {fixtures.partial
-                ? 'Our fixtures provider is busy. Please check back in a minute.'
-                : 'Nothing is scheduled in our data source for yesterday, today or tomorrow.'}
-            </p>
+      {/* Tournaments with real fixtures right now; click filters the match lists */}
+      {tournaments.length > 0 && (
+        <section className="page-x mb-8">
+          <h2 className="section-title">Tournaments</h2>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            {tournaments.map((t) => (
+              <button key={t.name} onClick={() => pickLeague(league === t.name ? null : t.name)} aria-pressed={league === t.name}
+                className={`chip ${league === t.name ? 'chip-on' : 'chip-off'}`}>
+                {t.name} <span className="opacity-60 ml-1">{t.count}</span>
+              </button>
+            ))}
           </div>
         </section>
       )}
+      {league && (
+        <p className="page-x -mt-4 mb-6 text-sm text-brand-muted">
+          Showing <span className="text-white font-semibold">{league}</span> ·{' '}
+          <button className="text-brand-red font-semibold" onClick={() => pickLeague(null)}>Clear</button>
+        </p>
+      )}
 
-      {/* TMDB sports titles, JioHotstar clip-style rows */}
-      <ContentRow title="Sports Movies & Documentaries" items={titles.movies} loading={titlesLoading} cardVariant="clip" />
-      <ContentRow title="Sports Shows" items={titles.shows} loading={titlesLoading} cardVariant="clip" />
-    </main>
+      {(live.length > 0 || fixtures.loading) && fixtureRail('Live now', live, IoCalendarOutline, 'No live matches')}
+      {fixtureRail('Upcoming fixtures', upcoming, IoCalendarOutline, 'No upcoming fixtures')}
+      {results.length > 0 && fixtureRail('Recent results', results, IoCalendarOutline, 'No recent results')}
+
+      <Rail title="Highlights" subtitle="AI-generated moments" action={{ to: sport && sport !== 'other' ? `/highlights?sport=${sport}` : '/highlights', label: 'See all' }} itemClass="w-[160px] sm:w-[190px]">
+        {highlights.loading ? [<CardSkeleton key="s" count={6} tall />]
+          : highlights.items.length ? highlights.items.map((c) => <HighlightCard key={c.id} clip={c} onOpen={(clip) => navigate(`/highlights/${clip.id}`)} />)
+            : [(
+              <div key="empty" className="w-[min(560px,calc(100vw-2rem))]">
+                <EmptyState compact icon={IoFlash} title={`No ${info ? `${info.label.toLowerCase()} ` : ''}highlights yet`}>Published AI highlights appear here.</EmptyState>
+              </div>
+            )]}
+      </Rail>
+
+      {recordings.length > 0 && <Rail title="Full match replays" action={{ to: sport ? `/recordings?sport=${sport}` : '/recordings', label: 'See all' }} itemClass="w-[280px] sm:w-[320px]">
+        {recordings.map((v) => <Link key={v.id} to={`/recordings/${v.id}`} className="group card overflow-hidden block">
+          <div className="relative aspect-video overflow-hidden"><SportArt sport={v.sport} image={mediaUrl(v.thumbnailUrl)} /></div>
+          <div className="p-3"><span className="text-[10px] font-bold text-brand-red uppercase">Full match replay</span><h3 className="mt-1 text-sm font-bold text-white line-clamp-2 group-hover:text-brand-red">{v.title}</h3></div>
+        </Link>)}
+      </Rail>}
+    </div>
   );
 }

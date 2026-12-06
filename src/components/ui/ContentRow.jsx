@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, A11y } from 'swiper/modules';
@@ -34,14 +33,14 @@ export default function ContentRow({
     : { xs: 2.5, sm: 3.5, md: 4.5, lg: 5.5, xl: 7 };
 
   return (
-    <section className="mb-10 px-4 sm:px-8 lg:px-12">
+    <section className="mb-10 page-x">
       {/* Row header */}
       <div className="flex items-center justify-between mb-4">
         <h2 className="section-title">{title}</h2>
         {seeAllLink && (
           <Link
             to={seeAllLink}
-            className="text-sm font-medium text-[#a8aeba] hover:text-white transition-colors flex items-center gap-1"
+            className="text-sm font-semibold text-brand-red hover:text-[#FF1F2C] transition-colors flex items-center gap-1"
           >
             View All ›
           </Link>

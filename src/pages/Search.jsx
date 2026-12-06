@@ -1,173 +1,61 @@
-import { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { AiOutlineSearch } from 'react-icons/ai';
-import { searchMulti } from '../api/tmdb';
-import ContentCard from '../components/ui/ContentCard';
-import { CardSkeleton } from '../components/ui/LoadingSpinner';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { IoSearchOutline } from 'react-icons/io5';
+import { getRecordings, mediaUrl } from '../api/highlights';
+import { useFixtures } from '../hooks/useFixtures';
+import { useHighlights } from '../hooks/useHighlights';
+import { SPORTS } from '../constants/sports';
+import SportArt from '../components/sports/SportArt';
+import FixtureCard from '../components/sports/FixtureCard';
+import HighlightCard from '../components/highlights/HighlightCard';
+import EmptyState from '../components/ui/EmptyState';
 
-const FILTER_TABS = [
-  { key: 'all', label: 'All' },
-  { key: 'movie', label: 'Movies' },
-  { key: 'tv', label: 'TV Shows' },
-];
+const includes = (hay, needle) => String(hay || '').toLowerCase().includes(needle);
 
 export default function Search() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const query = searchParams.get('q') || '';
-  const filter = searchParams.get('filter') || 'all';
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const query = (params.get('q') || '').trim();
+  const [input, setInput] = useState(query);
+  const [replays, setReplays] = useState({ query: '', items: [] });
+  const fixtures = useFixtures();
+  const highlights = useHighlights(query ? { q: query } : {}, 24);
+  const needle = query.toLowerCase();
+  const sports = useMemo(() => query ? SPORTS.filter((s) => includes(s.label, needle)) : SPORTS, [query, needle]);
+  const matches = useMemo(() => query ? fixtures.events.filter((e) => [e.title, e.home, e.away, e.league].some((v) => includes(v, needle))) : [], [fixtures.events, query, needle]);
 
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [inputVal, setInputVal] = useState(query);
-  const [totalResults, setTotalResults] = useState(0);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
-  const [allResults, setAllResults] = useState([]);
-
+  useEffect(() => { setInput(query); }, [query]);
   useEffect(() => {
-    setInputVal(query);
-    setAllResults([]);
-    setPage(1);
+    if (!query) return undefined;
+    let active = true;
+    getRecordings({ q: query, limit: 24 }).then((r) => { if (active) setReplays({ query, items: r.items }); })
+      .catch(() => { if (active) setReplays({ query, items: [] }); });
+    return () => { active = false; };
   }, [query]);
 
-  useEffect(() => {
-    if (!query.trim()) {
-      setResults([]);
-      setAllResults([]);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    searchMulti(query, page)
-      .then((res) => {
-        const data = res.data.results.filter(
-          (item) => item.media_type !== 'person' && (item.poster_path || item.backdrop_path)
-        );
-        setAllResults((prev) => (page === 1 ? data : [...prev, ...data]));
-        setTotalResults(res.data.total_results);
-        setTotalPages(res.data.total_pages);
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [query, page]);
+  const submit = (event) => { event.preventDefault(); const q = input.trim(); setParams(q ? { q } : {}); };
+  const replayItems = replays.query === query ? replays.items : [];
+  const empty = query && replays.query === query && !fixtures.loading && !highlights.loading
+    && !sports.length && !matches.length && !highlights.items.length && !replayItems.length;
 
-  const filtered =
-    filter === 'all'
-      ? allResults
-      : allResults.filter((item) => item.media_type === filter);
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (inputVal.trim()) {
-      setSearchParams({ q: inputVal.trim(), filter });
-    }
-  };
-
-  const handleLoadMore = () => {
-    if (page < totalPages) setPage((p) => p + 1);
-  };
-
-  return (
-    <main className="min-h-screen bg-hotstar-bg pt-6">
-      <div className="px-4 sm:px-8 lg:px-12">
-        {/* Search bar */}
-        <form onSubmit={handleSearch} className="mb-8">
-          <div className="relative max-w-2xl">
-            <AiOutlineSearch
-              size={22}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-            />
-            <input
-              type="text"
-              value={inputVal}
-              onChange={(e) => setInputVal(e.target.value)}
-              placeholder="Search movies, shows..."
-              className="w-full pl-12 pr-4 py-3.5 bg-white/5 border border-white/10 rounded-full text-white placeholder-gray-500 outline-none focus:border-blue-500 focus:bg-white/8 transition-all text-sm sm:text-base"
-            />
-            <button
-              type="submit"
-              className="absolute right-2 top-1/2 -translate-y-1/2 btn-subscribe py-1.5 px-4 text-sm"
-            >
-              Search
-            </button>
-          </div>
-        </form>
-
-        {/* Results header */}
-        {query && !loading && (
-          <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-3">
-            <p className="text-gray-400 text-sm">
-              {totalResults > 0
-                ? `Found ${totalResults.toLocaleString()} results for "${query}"`
-                : `No results for "${query}"`}
-            </p>
-            {/* Filter tabs */}
-            <div className="flex gap-2">
-              {FILTER_TABS.map((tab) => (
-                <button
-                  key={tab.key}
-                  onClick={() => setSearchParams({ q: query, filter: tab.key })}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                    filter === tab.key
-                      ? 'text-white'
-                      : 'bg-white/5 text-gray-400 hover:text-white'
-                  }`}
-                  style={filter === tab.key ? { background: 'linear-gradient(92.7deg, #1492ff 0%, #0860c4 50%, #eb0066 100%)' } : {}}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Loading skeleton */}
-        {loading && page === 1 && (
-          <div className="mb-10">
-            <CardSkeleton count={7} />
-          </div>
-        )}
-
-        {/* Results grid */}
-        {!query ? (
-          <div className="flex flex-col items-center justify-center py-32 text-center">
-            <AiOutlineSearch size={80} className="text-gray-700 mb-6" />
-            <h2 className="text-2xl font-bold text-gray-500 mb-2">Search JioHotstar</h2>
-            <p className="text-gray-600 text-sm max-w-sm">
-              Find movies, TV shows, sports events and more
-            </p>
-          </div>
-        ) : filtered.length === 0 && !loading ? (
-          <div className="flex flex-col items-center justify-center py-32 text-center">
-            <p className="text-5xl mb-6">🔍</p>
-            <h2 className="text-xl font-bold text-gray-400 mb-2">No results found</h2>
-            <p className="text-gray-500 text-sm">Try different keywords or check for typos</p>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-3 mb-8">
-              {filtered.map((item) => (
-                <ContentCard key={`${item.id}-${item.media_type}`} item={item} variant="poster" />
-              ))}
-            </div>
-
-            {/* Load more */}
-            {page < totalPages && (
-              <div className="flex justify-center mb-10">
-                <button
-                  onClick={handleLoadMore}
-                  disabled={loading}
-                  className="btn-subscribe px-8 py-3"
-                >
-                  {loading ? 'Loading...' : 'Load More'}
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </main>
-  );
+  return <div className="page-x pt-6 md:pt-8 pb-14">
+    <h1 className="page-title mb-5">Search sports</h1>
+    <form onSubmit={submit} role="search" className="mb-8 max-w-2xl">
+      <label className="relative block"><span className="sr-only">Search sports content</span>
+        <IoSearchOutline size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-brand-dim" />
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Search matches, replays, highlights and sports" className="input !rounded-full pl-12 pr-28 h-12" />
+        <button type="submit" className="btn-primary !h-9 !px-4 !rounded-full absolute right-1.5 top-1/2 -translate-y-1/2">Search</button>
+      </label>
+    </form>
+    {!query && <section><h2 className="section-title">Browse by sport</h2><div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {sports.map((s) => <Link key={s.key} to={`/sports/${s.key}`} className="card flex items-center gap-3 px-4 h-16 hover:border-brand-red/40"><s.Icon size={22} className="text-brand-red" /><span className="text-sm font-semibold text-white">{s.label}</span></Link>)}
+    </div></section>}
+    {query && <>
+      {sports.length > 0 && <section className="mb-9"><h2 className="section-title">Sports</h2><div className="flex flex-wrap gap-2">{sports.map((s) => <Link key={s.key} to={`/sports/${s.key}`} className="chip chip-off">{s.label}</Link>)}</div></section>}
+      {replayItems.length > 0 && <section className="mb-9"><h2 className="section-title">Full match replays</h2><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">{replayItems.map((v) => <Link key={v.id} to={`/recordings/${v.id}`} className="card group overflow-hidden"><div className="relative aspect-video"><SportArt sport={v.sport} image={mediaUrl(v.thumbnailUrl)} /></div><div className="p-3"><p className="text-[11px] text-brand-red font-bold uppercase">Recorded event</p><h3 className="mt-1 text-white font-semibold group-hover:text-brand-red">{v.title}</h3></div></Link>)}</div></section>}
+      {highlights.items.length > 0 && <section className="mb-9"><h2 className="section-title">Highlights</h2><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">{highlights.items.map((c) => <HighlightCard key={c.id} clip={c} onOpen={() => navigate(`/highlights/${c.id}`)} />)}</div></section>}
+      {matches.length > 0 && <section className="mb-9"><h2 className="section-title">Match information</h2><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">{matches.map((e) => <FixtureCard key={e.id} event={e} />)}</div></section>}
+      {empty && <EmptyState title="No sports content found">Try a sport, team or tournament name.</EmptyState>}
+    </>}
+  </div>;
 }

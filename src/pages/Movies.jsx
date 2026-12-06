@@ -74,10 +74,10 @@ export default function Movies() {
   }, [selectedGenre]);
 
   return (
-    <main className="min-h-screen bg-hotstar-bg pt-6">
+    <main className="min-h-screen bg-brand-bg pt-6">
       {/* Page header */}
       <div className="px-4 sm:px-8 lg:px-12 mb-8">
-        <h1 className="text-3xl sm:text-4xl font-black text-white mb-2">Movies</h1>
+        <h1 className="page-title mb-2">Movies</h1>
         <p className="text-gray-400 text-sm">Thousands of movies. Unlimited entertainment.</p>
       </div>
 
@@ -89,12 +89,12 @@ export default function Movies() {
             onClick={() => setSearchParams({ tab: tab.key })}
             className={`flex-shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
               activeTab === tab.key
-                ? 'text-white shadow-lg'
+                ? 'text-brand-on font-semibold'
                 : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white'
             }`}
             style={
               activeTab === tab.key
-                ? { background: 'linear-gradient(92.7deg, #1492ff 0%, #0860c4 50%, #eb0066 100%)' }
+                ? { background: 'linear-gradient(135deg, #E50914 0%, #C40018 100%)' }
                 : {}
             }
           >
@@ -122,7 +122,7 @@ export default function Movies() {
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setSelectedGenre(null)}
-            className={`genre-badge transition-all ${!selectedGenre ? 'bg-blue-600/30 border-blue-500 text-blue-300' : ''}`}
+            className={`genre-badge transition-all ${!selectedGenre ? 'bg-brand-red/20 border-brand-red text-white' : ''}`}
           >
             All
           </button>
@@ -130,8 +130,8 @@ export default function Movies() {
             <button
               key={g.id}
               onClick={() => setSelectedGenre(g)}
-              className={`genre-badge transition-all hover:border-blue-400 hover:text-white ${
-                selectedGenre?.id === g.id ? 'bg-blue-600/30 border-blue-500 text-blue-300' : ''
+              className={`genre-badge transition-all hover:border-brand-red hover:text-white ${
+                selectedGenre?.id === g.id ? 'bg-brand-red/20 border-brand-red text-white' : ''
               }`}
             >
               {g.name}

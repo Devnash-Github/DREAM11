@@ -62,18 +62,18 @@ export const formatRuntime = (minutes) => {
  * Get Tailwind color class based on vote_average
  */
 export const getRatingColor = (rating) => {
-  if (rating >= 7.5) return 'text-green-400';
-  if (rating >= 6) return 'text-yellow-400';
-  return 'text-red-400';
+  if (rating >= 7.5) return 'text-brand-gold';
+  if (rating >= 6) return 'text-white';
+  return 'text-brand-muted';
 };
 
 /**
  * Get rating badge bg color
  */
 export const getRatingBg = (rating) => {
-  if (rating >= 7.5) return 'bg-green-500/20 text-green-400 border border-green-500/30';
-  if (rating >= 6) return 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30';
-  return 'bg-red-500/20 text-red-400 border border-red-500/30';
+  if (rating >= 7.5) return 'bg-brand-gold/15 text-brand-gold border border-brand-gold/30';
+  if (rating >= 6) return 'bg-white/10 text-white border border-white/20';
+  return 'bg-white/5 text-brand-muted border border-brand-line';
 };
 
 /**

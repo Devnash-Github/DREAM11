@@ -32,7 +32,7 @@ export default function AuthPrompt() {
       onClick={closeAuthPrompt}
     >
       <div
-        className="relative w-full max-w-sm bg-[#18181b] border border-white/10 rounded-2xl p-8 text-center shadow-2xl"
+        className="relative w-full max-w-sm bg-brand-card border border-brand-line rounded-2xl p-8 text-center shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -48,8 +48,7 @@ export default function AuthPrompt() {
           to="/signup"
           state={{ from }}
           onClick={closeAuthPrompt}
-          className="block w-full py-3 rounded-xl text-white font-semibold text-sm mb-3"
-          style={{ background: 'linear-gradient(92.7deg, #1492ff 0%, #0860c4 50%, #eb0066 100%)' }}
+          className="btn-primary w-full mb-3"
         >
           Sign up free
         </Link>
@@ -57,7 +56,7 @@ export default function AuthPrompt() {
           to="/login"
           state={{ from }}
           onClick={closeAuthPrompt}
-          className="block w-full py-3 rounded-xl bg-white/10 text-white font-semibold text-sm hover:bg-white/20 transition-colors"
+          className="btn-secondary w-full"
         >
           I already have an account
         </Link>

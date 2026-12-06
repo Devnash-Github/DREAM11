@@ -134,7 +134,9 @@ async function doSync({ budget = env.sync.embedBudget, pages = 2 } = {}) {
   for (const { rec, isNew } of records) {
     const row = have.get(`${rec.mediaType}:${rec.tmdbId}`);
     if (row && row.textHash === rec.textHash && row.embeddedAt) {
-      const { text, textHash, ...meta } = rec; // text unchanged: refresh metadata (rating etc.), keep the embedding
+      const meta = { ...rec }; // text unchanged: refresh metadata (rating etc.), keep the embedding
+      delete meta.text;
+      delete meta.textHash;
       await Title.updateOne({ mediaType: rec.mediaType, tmdbId: rec.tmdbId }, { $set: { ...meta, embeddedAt: new Date() } });
       stats.unchanged++;
     } else needEmbed.push({ rec, isNew });

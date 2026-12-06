@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, refreshSession, setAccessToken } from '../api/client';
 
@@ -26,7 +26,7 @@ export function AppProvider({ children }) {
       .finally(() => setAuthLoading(false));
   }, []);
 
-  const watchlist = user ? savedWatchlist : []; // never show a previous user's list
+  const watchlist = useMemo(() => user ? savedWatchlist : [], [user, savedWatchlist]); // never show a previous user's list
 
   // Load the watchlist whenever the signed-in user changes.
   useEffect(() => {

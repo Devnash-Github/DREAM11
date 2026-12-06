@@ -1,0 +1,34 @@
+node_modules
+.env
+*.env.local
+server/.env
+server/storage/
+/dist/
+
+# Environment secrets
+.env*
+!.env.example
+server/.env*
+!server/.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+.venv/
+__pycache__/
+
+# Video and media files
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+
+# Local storage and uploads
+server/storage/
+server/uploads/
+uploads/
+
+# Logs
+*.log

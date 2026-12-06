@@ -35,10 +35,10 @@ function TitleCard({ title, onOpen }) {
           )}
         </div>
         <p className="mt-1.5 text-xs font-medium text-white leading-tight line-clamp-2">{title.title}</p>
-        <p className="mt-0.5 text-[11px] text-hotstar-gray flex items-center gap-1">
+        <p className="mt-0.5 text-[11px] text-brand-muted flex items-center gap-1">
           {title.year && <span>{title.year}</span>}
           {title.rating ? (
-            <span className="inline-flex items-center gap-0.5"><AiFillStar className="text-hotstar-gold" size={11} />{title.rating.toFixed(1)}</span>
+            <span className="inline-flex items-center gap-0.5"><AiFillStar className="text-brand-gold" size={11} />{title.rating.toFixed(1)}</span>
           ) : null}
         </p>
       </button>

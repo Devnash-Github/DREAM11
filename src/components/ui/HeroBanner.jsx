@@ -15,7 +15,7 @@ const THUMBS_VISIBLE = 6;
 const GENRE_NAMES = Object.fromEntries([...MOVIE_GENRES, ...TV_GENRES].map((g) => [g.id, g.name]));
 
 /**
- * Full-bleed hero (JioHotstar style): title + meta on the left, rotating thumbnail strip bottom-right.
+ * Full-bleed hero: title + meta on the left, rotating thumbnail strip bottom-right.
  * On desktop it slides under the 96px sidebar rail, so the section is pulled left by the rail width.
  */
 export default function HeroBanner({ items = [], loading = false }) {
@@ -76,7 +76,7 @@ export default function HeroBanner({ items = [], loading = false }) {
 
   return (
     <section
-      className="relative h-[78vh] sm:h-[85vh] min-h-[520px] max-h-[900px] overflow-hidden md:-ml-24 md:w-[calc(100%+6rem)]"
+      className="relative h-[70vh] min-h-[480px] max-h-[760px] overflow-hidden"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
@@ -89,14 +89,14 @@ export default function HeroBanner({ items = [], loading = false }) {
         onLoad={() => setImageLoaded(true)}
       />
       {/* Scrims: left for text, bottom to melt into the page, top for the rail logo */}
-      <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, #0f1014 0%, rgba(15,16,20,0.85) 22%, rgba(15,16,20,0.25) 55%, transparent 80%)' }} />
-      <div className="absolute inset-0" style={{ background: 'linear-gradient(0deg, #0f1014 0%, rgba(15,16,20,0.55) 22%, transparent 55%)' }} />
-      <div className="absolute inset-x-0 top-0 h-32" style={{ background: 'linear-gradient(180deg, rgba(15,16,20,0.7), transparent)' }} />
+      <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, #080808 0%, rgba(8,8,8,0.85) 22%, rgba(8,8,8,0.25) 55%, transparent 80%)' }} />
+      <div className="absolute inset-0" style={{ background: 'linear-gradient(0deg, #080808 0%, rgba(8,8,8,0.55) 22%, transparent 55%)' }} />
+      <div className="absolute inset-x-0 top-0 h-32" style={{ background: 'linear-gradient(180deg, rgba(8,8,8,0.7), transparent)' }} />
 
       {/* Text + actions (padding matches the content rows below; md:pl-24 clears the rail we slid under) */}
-      <div className="relative z-10 h-full flex flex-col justify-end pb-14 sm:pb-20 px-4 sm:px-8 lg:px-12 md:pl-[calc(6rem+2rem)] lg:pl-[calc(6rem+3rem)] animate-slide-up" key={`t-${current.id}`}>
+      <div className="relative z-10 h-full flex flex-col justify-end pb-14 sm:pb-20 page-x animate-slide-up" key={`t-${current.id}`}>
         <div className="max-w-2xl">
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white leading-[1.05] mb-4 drop-shadow-lg line-clamp-3">
+          <h1 className="headline text-5xl sm:text-6xl lg:text-7xl text-white mb-4 drop-shadow-lg line-clamp-3">
             {title}
           </h1>
 
@@ -108,7 +108,7 @@ export default function HeroBanner({ items = [], loading = false }) {
             <span className="inline-flex items-center gap-1">★ {rating}</span>
           </p>
 
-          <p className="text-[#c9ceda] text-sm sm:text-base leading-relaxed mb-3 max-w-xl line-clamp-3">{overview}</p>
+          <p className="text-[#CFCFCF] text-sm sm:text-base leading-relaxed mb-3 max-w-xl line-clamp-3">{overview}</p>
 
           {genres.length > 0 && (
             <p className="text-sm sm:text-base font-semibold text-white mb-6">{genres.join(' | ')}</p>

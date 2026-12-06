@@ -3,8 +3,7 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../middleware/errors.js';
 import { rateLimit } from '../middleware/rateLimit.js';
-import { geminiConfigured } from '../services/gemini.js';
-import { startSync, syncStatus } from '../rag/sync.js';
+import { startSportsSync, sportsSyncStatus } from '../rag/sports.js';
 
 const router = Router();
 router.use(rateLimit('internal', 20, 3600));
@@ -22,14 +21,13 @@ function requireSyncToken(req, res, next) {
 
 // POST /api/internal/sync: refresh the chatbot's catalog index. Returns at once; the work runs in the background.
 router.post('/sync', requireSyncToken, asyncHandler(async (req, res) => {
-  if (!geminiConfigured()) throw new AppError(503, 'Gemini is not configured');
-  const { started } = await startSync();
+  const { started } = await startSportsSync();
   if (!started) throw new AppError(409, 'A sync is already running');
   res.status(202).json({ status: 'started' });
 }));
 
 router.get('/sync/status', requireSyncToken, asyncHandler(async (req, res) => {
-  res.json(await syncStatus());
+  res.json(await sportsSyncStatus());
 }));
 
 export default router;

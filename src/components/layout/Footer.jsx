@@ -1,87 +1,38 @@
-import Logo from '../ui/Logo';
 import { Link } from 'react-router-dom';
-import { FaFacebookF, FaTwitter, FaInstagram, FaYoutube } from 'react-icons/fa';
-import { FOOTER_LINKS, LANGUAGES } from '../../constants';
+import { Wordmark } from '../ui/Logo';
 
-const SOCIAL_ICONS = [
-  { Icon: FaFacebookF, href: '#', label: 'Facebook' },
-  { Icon: FaTwitter, href: '#', label: 'Twitter' },
-  { Icon: FaInstagram, href: '#', label: 'Instagram' },
-  { Icon: FaYoutube, href: '#', label: 'YouTube' },
+const COLUMNS = [
+  { title: 'Watch', links: [['Live', '/live'], ['Highlights', '/highlights'], ['Explore sports', '/explore'], ['Search', '/search']] },
+  { title: 'Company', links: [['About', '/about'], ['Help', '/help'], ['Contact', '/contact']] },
+  { title: 'Legal', links: [['Privacy Policy', '/privacy'], ['Terms of Use', '/terms']] },
 ];
 
+// No social links: this prototype has no social accounts of its own, and it must not point at Dream11's.
 export default function Footer() {
   return (
-    <footer className="bg-zinc-950 border-t border-white/5 mt-20">
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        {/* Top grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 mb-10">
-          {Object.entries(FOOTER_LINKS).map(([category, links]) => (
-            <div key={category}>
-              <h4 className="text-white font-semibold text-sm mb-4 uppercase tracking-wider">
-                {category}
-              </h4>
-              <ul className="space-y-2">
-                {links.map((link) => (
-                  <li key={link}>
-                    <a
-                      href="#"
-                      className="text-gray-500 hover:text-gray-300 text-sm transition-colors duration-200"
-                    >
-                      {link}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+    <footer className="relative mt-16 border-t border-brand-line bg-brand-bg overflow-hidden">
+      <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(50% 120% at 100% 100%, rgba(133,0,0,0.25), transparent 70%)' }} aria-hidden="true" />
+      <div className="relative page-x py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div className="max-w-xs">
+          <Link to="/" aria-label="DREAM11 home"><Wordmark className="text-4xl" /></Link>
+          <p className="mt-4 text-sm text-brand-muted leading-relaxed">
+            Fixtures, live match info and AI-generated highlights for the sports you follow.
+          </p>
         </div>
-
-        {/* Divider */}
-        <div className="border-t border-white/10 pt-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            {/* Logo */}
-            <Link to="/" className="flex items-center">
-              <Logo size={28} textClass="text-lg" />
-            </Link>
-
-            {/* Language selector */}
-            <div className="flex items-center gap-2">
-              <span className="text-gray-500 text-sm">Language:</span>
-              <select className="bg-zinc-900 border border-white/10 text-gray-300 text-sm px-3 py-1.5 rounded-lg outline-none focus:border-blue-500">
-                {LANGUAGES.map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Social links */}
-            <div className="flex items-center gap-3">
-              {SOCIAL_ICONS.map(({ Icon, href, label }) => (
-                <a
-                  key={label}
-                  href={href}
-                  aria-label={label}
-                  className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-gray-400 hover:text-white transition-all duration-200"
-                >
-                  <Icon size={15} />
-                </a>
+        {COLUMNS.map((col) => (
+          <div key={col.title}>
+            <h3 className="font-display italic font-bold uppercase tracking-[0.1em] text-sm text-white mb-3">{col.title}</h3>
+            <ul className="space-y-2">
+              {col.links.map(([label, to]) => (
+                <li key={to}><Link to={to} className="text-sm text-brand-muted hover:text-brand-red transition-colors">{label}</Link></li>
               ))}
-            </div>
+            </ul>
           </div>
-
-          {/* Bottom strip */}
-          <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-600">
-            <p>© {new Date().getFullYear()} Jio Platforms Limited. All rights reserved.</p>
-            <div className="flex gap-4">
-              <a href="#" className="hover:text-gray-400 transition-colors">Privacy Policy</a>
-              <a href="#" className="hover:text-gray-400 transition-colors">Terms of Use</a>
-              <a href="#" className="hover:text-gray-400 transition-colors">Cookie Policy</a>
-            </div>
-          </div>
-        </div>
+        ))}
+      </div>
+      <div className="relative page-x py-5 border-t border-brand-line flex flex-col lg:flex-row gap-2 lg:items-center lg:justify-between text-xs text-brand-dim">
+        <p>© {new Date().getFullYear()} DREAM11 prototype. Independent project — not affiliated with, endorsed by or connected to Dream Sports or the official Dream11 app.</p>
+        <p>Fixture data: TheSportsDB · Film &amp; TV data: TMDB</p>
       </div>
     </footer>
   );

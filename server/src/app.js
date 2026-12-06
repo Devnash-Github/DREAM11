@@ -19,8 +19,13 @@ import sportsRoutes from './routes/sports.js';
 import internalRoutes from './routes/internal.js';
 import ragRoutes from './routes/rag.js';
 import chatRoutes from './routes/chat.js';
+import adminRoutes from './routes/admin.js';
+import highlightRoutes from './routes/highlights.js';
+import mediaRoutes from './routes/media.js';
+import recordingRoutes from './routes/recordings.js';
+import sportsListRoutes from './routes/sportsList.js';
 import { geminiConfigured } from './services/gemini.js';
-import { syncStatus } from './rag/sync.js';
+import { sportsSyncStatus } from './rag/sports.js';
 
 export function createApp(logStream) {
 const app = express();
@@ -55,12 +60,14 @@ app.get('/health', async (req, res) => {
   const ok = db.status === 'fulfilled' && cache.status === 'fulfilled';
   const body = { db: db.status, redis: cache.status };
   if (ok && geminiConfigured()) { // chatbot index freshness: "stale" if the daily sync hasn't completed in 3 days
-    const s = await syncStatus().catch(() => null);
-    if (s) body.catalog = { titles: s.titles, lastSync: s.lastSync ?? null, stale: !s.lastSync || Date.now() - new Date(s.lastSync) > 3 * 86400_000 };
+    const s = await sportsSyncStatus().catch(() => null);
+    if (s) body.catalog = { sportsDocuments: s.documents, lastSync: s.lastSync, stale: s.stale, chatbotConfigured: true };
   }
   res.status(ok ? 200 : 503).json(body);
 });
 
+// Media first, with its own (higher) budget: video playback and seeking issue many small Range requests.
+app.use('/api/media', rateLimit('media', 1500, 60), mediaRoutes);
 app.use('/api', rateLimit('global', 300, 60));
 app.use('/api/auth', authRoutes);
 app.use('/api/catalog', catalogRoutes);
@@ -71,6 +78,10 @@ app.use('/api/sports', sportsRoutes);
 app.use('/api/rag', ragRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/internal', internalRoutes);
+app.use('/api/highlights', highlightRoutes);
+app.use('/api/recordings', recordingRoutes);
+app.use('/api/sports-list', sportsListRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

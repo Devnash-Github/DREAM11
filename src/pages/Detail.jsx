@@ -5,8 +5,8 @@ import { AiFillStar } from 'react-icons/ai';
 import { MdAccessTime } from 'react-icons/md';
 import { getMovieDetails, getTVDetails } from '../api/tmdb';
 import {
-  getBackdropUrl, getPosterUrl, formatDate, formatRuntime,
-  getTitle, getReleaseDate, getYear, truncateText, getTrailerKey, formatRating, getRatingBg,
+  getBackdropUrl, getPosterUrl, formatRuntime,
+  getTitle, getReleaseDate, getYear, getTrailerKey, formatRating, getRatingBg,
 } from '../utils/helpers';
 import ContentRow from '../components/ui/ContentRow';
 import VideoModal from '../components/ui/VideoModal';
@@ -37,7 +37,7 @@ export default function Detail() {
 
   if (loading) return <PageLoader />;
   if (error) return (
-    <div className="min-h-screen flex items-center justify-center bg-hotstar-bg">
+    <div className="min-h-screen flex items-center justify-center bg-brand-bg">
       <div className="text-center">
         <p className="text-red-400 text-xl mb-4">{error}</p>
         <button onClick={() => navigate(-1)} className="btn-subscribe px-6 py-2">Go Back</button>
@@ -58,7 +58,7 @@ export default function Detail() {
   const seasons = type === 'tv' ? `${details.number_of_seasons} Season${details.number_of_seasons !== 1 ? 's' : ''}` : null;
 
   return (
-    <main className="min-h-screen bg-hotstar-bg">
+    <main className="min-h-screen bg-brand-bg">
       {/* Backdrop hero */}
       <div className="relative w-full h-[55vh] sm:h-[65vh] min-h-[400px]">
         <img
@@ -102,7 +102,7 @@ export default function Detail() {
             </div>
 
             {/* Title */}
-            <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white mb-3 leading-tight">
+            <h1 className="headline text-4xl sm:text-5xl lg:text-6xl text-white mb-3">
               {title}
             </h1>
 
@@ -154,7 +154,7 @@ export default function Detail() {
                 onClick={() => toggleWatchlist({ ...details, media_type: type })}
                 className="btn-info gap-2"
               >
-                {inWatchlist ? <BsBookmarkFill size={18} className="text-blue-400" /> : <BsBookmark size={18} />}
+                {inWatchlist ? <BsBookmarkFill size={18} className="text-brand-red" /> : <BsBookmark size={18} />}
                 {inWatchlist ? 'Saved' : 'Save'}
               </button>
             </div>

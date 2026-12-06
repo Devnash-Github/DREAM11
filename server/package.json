@@ -1,5 +1,5 @@
 {
-  "name": "jiohotstar-server",
+  "name": "momentloop-server",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -7,7 +7,10 @@
     "dev": "node --watch --env-file=.env src/index.js",
     "start": "node src/index.js",
     "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
-    "ingest": "node --env-file=.env src/rag/cli.js"
+    "ingest": "node --env-file=.env src/rag/cli.js",
+    "admin:grant": "node --env-file=.env src/scripts/admin.js grant",
+    "admin:revoke": "node --env-file=.env src/scripts/admin.js revoke",
+    "admin:list": "node --env-file=.env src/scripts/admin.js list"
   },
   "engines": {
     "node": ">=20.6"

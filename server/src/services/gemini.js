@@ -83,6 +83,9 @@ async function post(path, body, { patient = false } = {}) {
 /** @returns {Promise<number[][]>} one unit-length vector per input text, in order */
 export async function embedTexts(texts, { kind = 'document', titles = [] } = {}) {
   if (!geminiConfigured()) throw new GeminiError('GEMINI_API_KEY is not set', 503);
+  if (!Array.isArray(texts) || texts.some((t) => typeof t !== 'string' || !t.trim() || t.length > 16_000)) {
+    throw new GeminiError('Invalid embedding input', 400);
+  }
   const { embedModel: model, embedDims: dims } = env.gemini;
   const out = [];
   for (let i = 0; i < texts.length; i += BATCH) {
@@ -90,7 +93,7 @@ export async function embedTexts(texts, { kind = 'document', titles = [] } = {})
       buildEmbedRequest(text, { kind, title: titles[i + j], model, dims }));
     const data = await post(`/models/${model}:batchEmbedContents`, { requests }, { patient: kind === 'document' });
     const vectors = data.embeddings?.map((e) => e.values);
-    if (!vectors || vectors.length !== requests.length || vectors.some((v) => !Array.isArray(v))) {
+    if (!vectors || vectors.length !== requests.length || vectors.some((v) => !Array.isArray(v) || v.length !== dims || v.some((n) => !Number.isFinite(n)) || Math.hypot(...v) === 0)) {
       throw new GeminiError('Unexpected embedding response', 502);
     }
     out.push(...vectors.map(normalize));

@@ -12,6 +12,9 @@ export const User = mongoose.model('User', new mongoose.Schema({
   avatarUrl: String,                    // external URL (Google) or S3 key starting with "avatars/"
   passwordHash: String,                 // absent for Google-only accounts
   googleId: { type: String, unique: true, sparse: true },
+  // Additive: existing users have no role field and are treated as 'user'. Admins are granted only via
+  // `npm run admin:grant` (server-side CLI), never through the API.
+  role: { type: String, enum: ['user', 'admin'], default: 'user' },
 }, opts));
 
 // Stored hashed; the TTL index deletes expired rows automatically.
@@ -47,6 +50,28 @@ const titleSchema = new mongoose.Schema({
 titleSchema.index({ mediaType: 1, tmdbId: 1 }, { unique: true });
 export const Title = mongoose.model('Title', titleSchema);
 
+// Public sports metadata for SPORTY. Kept separate from the legacy TMDB title index.
+const sportsDocumentSchema = new mongoose.Schema({
+  sourceType: { type: String, enum: ['recording', 'highlight', 'fixture'], required: true },
+  sourceId: { type: String, required: true },
+  sport: { type: String, required: true },
+  title: { type: String, required: true },
+  tournament: String,
+  teams: [String],
+  description: String,
+  relevantDate: Date,
+  published: { type: Boolean, default: true },
+  text: { type: String, select: false },
+  textHash: String,
+  embeddingModel: String,
+  embeddingDims: Number,
+  embedding: { type: [Number], select: false },
+  embeddedAt: Date,
+}, opts);
+sportsDocumentSchema.index({ sourceType: 1, sourceId: 1 }, { unique: true });
+sportsDocumentSchema.index({ published: 1, sport: 1, sourceType: 1 });
+export const SportsDocument = mongoose.model('SportsDocument', sportsDocumentSchema);
+
 // Small key/value store for background-job state (last sync time and result).
 export const SyncState = mongoose.model('SyncState', new mongoose.Schema({
   key: { type: String, required: true, unique: true },
@@ -67,8 +92,83 @@ const watchlistSchema = new mongoose.Schema({ ...mediaFields, voteAverage: Numbe
 watchlistSchema.index({ userId: 1, mediaType: 1, tmdbId: 1 }, { unique: true });
 export const WatchlistItem = mongoose.model('WatchlistItem', watchlistSchema);
 
+// Sports saves use source IDs rather than TMDB numeric IDs. Keep the legacy list intact.
+const sportsSaveSchema = new mongoose.Schema({
+  userId: userRef,
+  kind: { type: String, enum: ['replay', 'highlight'], required: true },
+  sourceId: { type: mongoose.Schema.Types.ObjectId, required: true },
+}, opts);
+sportsSaveSchema.index({ userId: 1, kind: 1, sourceId: 1 }, { unique: true });
+export const SportsSave = mongoose.model('SportsSave', sportsSaveSchema);
+
 const historySchema = new mongoose.Schema(
   { ...mediaFields, progressSeconds: { type: Number, default: 0 }, durationSeconds: Number }, opts);
 historySchema.index({ userId: 1, mediaType: 1, tmdbId: 1 }, { unique: true });
 historySchema.index({ userId: 1, updatedAt: -1 });
 export const WatchHistory = mongoose.model('WatchHistory', historySchema);
+
+// ── MomentLoop highlights: original uploads -> AI pipeline -> generated clips ─────────────────
+// Files live on disk (see src/storage/media.js); documents hold only generated storage keys, never
+// user-supplied paths. Statuses: awaiting_upload -> uploading -> queued -> processing -> completed | failed.
+export const VIDEO_STATUSES = ['awaiting_upload', 'uploading', 'queued', 'processing', 'completed', 'failed'];
+
+const sourceVideoSchema = new mongoose.Schema({
+  title: { type: String, required: true },
+  sport: { type: String, required: true },
+  tournament: String,
+  matchTitle: String,
+  homeTeam: String,
+  awayTeam: String,
+  eventDate: Date,
+  description: String,
+  originalName: String,                 // shown to admins only; never used as a path
+  mimeType: String,
+  size: Number,
+  storageKey: String,                   // e.g. "originals/<id>.mp4", set once the upload completes
+  thumbKey: String,
+  duration: Number,
+  uploadedBy: userRef,
+  status: { type: String, enum: VIDEO_STATUSES, default: 'awaiting_upload', index: true },
+  processing: {
+    queuedAt: Date,
+    startedAt: Date,
+    finishedAt: Date,
+    attempts: { type: Number, default: 0 },
+    taskId: String,                     // the pipeline's task id
+    backend: String,                    // pipeline analysis backend used (e.g. "simulated")
+    step: Number,                       // last progress the pipeline actually reported
+    totalSteps: Number,
+    message: String,
+    eventsFound: Number,
+    error: String,
+  },
+  clipCount: { type: Number, default: 0 },
+  published: { type: Boolean, default: false, index: true },
+  publishedAt: Date,
+}, opts);
+sourceVideoSchema.index({ status: 1, 'processing.queuedAt': 1 });
+export const SourceVideo = mongoose.model('SourceVideo', sourceVideoSchema);
+
+const clipSchema = new mongoose.Schema({
+  sourceVideo: { type: mongoose.Schema.Types.ObjectId, ref: 'SourceVideo', index: true,
+    required() { return !this.importKey; } },
+  importKey: { type: String }, // stable folder-relative key; absent for pipeline clips
+  title: { type: String, required: true },
+  description: String,
+  sport: { type: String, required: true },
+  tournament: String,
+  matchTitle: String,
+  storageKey: { type: String, required: true },   // "clips/<id>.mp4"
+  thumbKey: String,                               // "thumbs/<id>.jpg"
+  duration: Number,
+  size: Number,
+  videoCodec: String,
+  // What the pipeline reported for this moment. Admin-only: with the "simulated" backend these are not real detections.
+  pipeline: { filename: String, eventType: String, eventTime: Number, confidence: Number },
+  published: { type: Boolean, default: false },
+  publishedAt: Date,
+}, opts);
+clipSchema.index({ published: 1, publishedAt: -1 });
+clipSchema.index({ published: 1, sport: 1, publishedAt: -1 });
+clipSchema.index({ importKey: 1 }, { unique: true, sparse: true });
+export const Clip = mongoose.model('Clip', clipSchema);

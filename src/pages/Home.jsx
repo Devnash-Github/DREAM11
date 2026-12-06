@@ -1,152 +1,160 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { api } from '../api/client';
-import { useApp } from '../context/AppContext';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { IoRadioOutline, IoCalendarOutline, IoFlash, IoChevronForward } from 'react-icons/io5';
+import { useFixtures, isActive, isUpcoming } from '../hooks/useFixtures';
+import { useHighlights } from '../hooks/useHighlights';
+import { SPORTS } from '../constants/sports';
+import { mediaUrl, getRecordings } from '../api/highlights';
+import HomeHero from '../components/sports/HomeHero';
+import FixtureCard from '../components/sports/FixtureCard';
+import SportTile from '../components/sports/SportTile';
+import SportArt from '../components/sports/SportArt';
+import TournamentCard from '../components/sports/TournamentCard';
+import HighlightCard from '../components/highlights/HighlightCard';
+import Rail from '../components/ui/Rail';
+import EmptyState from '../components/ui/EmptyState';
 import GuestPrompt from '../components/ui/GuestPrompt';
-import HeroBanner from '../components/ui/HeroBanner';
-import ContentRow from '../components/ui/ContentRow';
-import {
-  getTrending,
-  getPopularMovies,
-  getTopRatedMovies,
-  getPopularTV,
-  getTopRatedTV,
-  getOnAirTV,
-  getUpcomingMovies,
-} from '../api/tmdb';
+import { CardSkeleton } from '../components/ui/LoadingSpinner';
+
+const MAX_TOURNAMENTS = 10;
 
 export default function Home() {
-  const { user } = useApp();
-  const [continueWatching, setContinueWatching] = useState([]);
-  const [trending, setTrending] = useState([]);
-  const [popularMovies, setPopularMovies] = useState([]);
-  const [topRatedMovies, setTopRatedMovies] = useState([]);
-  const [popularTV, setPopularTV] = useState([]);
-  const [topRatedTV, setTopRatedTV] = useState([]);
-  const [onAirTV, setOnAirTV] = useState([]);
-  const [upcomingMovies, setUpcomingMovies] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const fixtures = useFixtures();
+  const highlights = useHighlights({}, 12);
+  const [recordings, setRecordings] = useState([]);
+  const [recordingsLoading, setRecordingsLoading] = useState(true);
 
   useEffect(() => {
-    const fetchAll = async () => {
-      try {
-        const [
-          trendingRes,
-          popularMoviesRes,
-          topRatedMoviesRes,
-          popularTVRes,
-          topRatedTVRes,
-          onAirTVRes,
-          upcomingMoviesRes,
-        ] = await Promise.allSettled([
-          getTrending('all', 'week'),
-          getPopularMovies(),
-          getTopRatedMovies(),
-          getPopularTV(),
-          getTopRatedTV(),
-          getOnAirTV(),
-          getUpcomingMovies(),
-        ]);
-
-        if (trendingRes.status === 'fulfilled') setTrending(trendingRes.value.data.results);
-        if (popularMoviesRes.status === 'fulfilled') setPopularMovies(popularMoviesRes.value.data.results);
-        if (topRatedMoviesRes.status === 'fulfilled') setTopRatedMovies(topRatedMoviesRes.value.data.results);
-        if (popularTVRes.status === 'fulfilled') setPopularTV(popularTVRes.value.data.results);
-        if (topRatedTVRes.status === 'fulfilled') setTopRatedTV(topRatedTVRes.value.data.results);
-        if (onAirTVRes.status === 'fulfilled') setOnAirTV(onAirTVRes.value.data.results);
-        if (upcomingMoviesRes.status === 'fulfilled') setUpcomingMovies(upcomingMoviesRes.value.data.results);
-      } catch (err) {
-        console.error('Home fetch error:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchAll();
+    getRecordings({ limit: 12 })
+      .then((r) => setRecordings(r.items))
+      .catch(() => setRecordings([]))
+      .finally(() => setRecordingsLoading(false));
   }, []);
 
-  // "Continue Watching" comes from the backend and only exists for signed-in users.
-  useEffect(() => {
-    if (!user) return;
-    api.get('/history').then((res) => setContinueWatching(res.data)).catch(() => {});
-  }, [user]);
+
+  const live = useMemo(() => fixtures.events.filter(isActive), [fixtures.events]);
+  const upcoming = useMemo(() => fixtures.events.filter(isUpcoming).slice(0, 16), [fixtures.events]);
+  const tournaments = useMemo(() => {
+    const by = new Map();
+    fixtures.events.forEach((e) => {
+      if (!e.league) return;
+      const t = by.get(e.league) || { name: e.league, sport: e.sport, count: 0 };
+      t.count += 1;
+      by.set(e.league, t);
+    });
+    return [...by.values()].sort((a, b) => b.count - a.count).slice(0, MAX_TOURNAMENTS);
+  }, [fixtures.events]);
+  const fixtureCount = (key) => fixtures.events.filter((e) => e.sport === key && e.status !== 'finished').length;
+
+  const playHighlight = (clip) => navigate(`/highlights/${clip.id}`);
+  // A real frame for a sport: the thumbnail of its newest published highlight (null = use stage art).
+  const sportImage = (key) => mediaUrl(recordings.find((c) => c.sport === key && c.thumbnailUrl)?.thumbnailUrl || highlights.items.find((c) => c.sport === key && c.thumbnailUrl)?.thumbnailUrl);
 
   return (
-    <main className="min-h-screen bg-hotstar-bg">
-      {/* Hero Banner */}
-      <HeroBanner items={trending} loading={loading} />
+    <div className="pb-6">
+      <HomeHero
+        loading={fixtures.loading && highlights.loading && recordingsLoading}
+        recordings={recordings}
+        liveEvent={live.find((e) => e.status === 'live')}
+        highlight={highlights.items[0]}
+        upcomingEvent={upcoming[0]}
+        sportImage={sportImage}
+        onPlayHighlight={playHighlight}
+      />
 
-      {/* Content rows */}
-      <div className="pt-6">
-        {user && <ContentRow title="Continue Watching" items={continueWatching} />}
-        <ContentRow
-          title="Trending This Week"
-          items={trending}
-          seeAllLink="/movies"
-          loading={loading}
-        />
-        <ContentRow
-          title="Popular Movies"
-          items={popularMovies}
-          seeAllLink="/movies?tab=popular"
-          loading={loading}
-        />
-        <ContentRow
-          title="Popular TV Shows"
-          items={popularTV}
-          seeAllLink="/tv-shows?tab=popular"
-          loading={loading}
-        />
-        <ContentRow
-          title="Top Rated Movies"
-          items={topRatedMovies}
-          seeAllLink="/movies?tab=top_rated"
-          loading={loading}
-        />
-        <ContentRow
-          title="Award Winning Shows"
-          items={topRatedTV}
-          seeAllLink="/tv-shows?tab=top_rated"
-          loading={loading}
-        />
-        <ContentRow
-          title="Currently On Air"
-          items={onAirTV}
-          seeAllLink="/tv-shows?tab=on_air"
-          loading={loading}
-        />
-        <ContentRow
-          title="Upcoming Movies"
-          items={upcomingMovies}
-          seeAllLink="/movies?tab=upcoming"
-          loading={loading}
-        />
+      {/* Sport shortcuts (mobile-first horizontal chips) */}
+      <div className="page-x flex gap-2 overflow-x-auto no-scrollbar py-6 md:py-8" role="navigation" aria-label="Sports">
+        {SPORTS.map(({ key, label, Icon }) => (
+          <Link key={key} to={`/sports/${key}`} className="chip chip-off inline-flex items-center gap-2 !h-10 hover:!border-brand-red/60 group">
+            <Icon size={17} className="text-brand-red" /> {label}
+          </Link>
+        ))}
       </div>
 
-      <GuestPrompt />
+      {/* Live fixture scores; this app has no live broadcast rights. */}
+      <Rail title="Live scores" subtitle={live.length ? 'In progress according to our fixtures provider' : undefined} action={{ to: '/live', label: 'See all' }} itemClass="w-[290px] sm:w-[320px]">
+        {fixtures.loading ? [<CardSkeleton key="s" count={3} wide />]
+          : live.length ? live.map((e) => <FixtureCard key={e.id} event={e} />)
+            : [(
+              <div key="empty" className="w-[min(560px,calc(100vw-2rem))]">
+                <EmptyState compact icon={IoRadioOutline} title="No live matches right now">
+                  {fixtures.partial ? 'Our fixtures provider is busy, so this list may be incomplete. Check back in a minute.' : 'When a match kicks off it shows up here.'}
+                </EmptyState>
+              </div>
+            )]}
+      </Rail>
 
-      {/* Subscribe Banner */}
-      {!loading && !user && (
-        <div className="mx-4 sm:mx-8 lg:mx-12 mb-16 rounded-2xl overflow-hidden relative">
-          <div
-            className="p-8 sm:p-12 text-center"
-            style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e3a8a 100%)' }}
-          >
-            <p className="text-blue-300 text-sm font-semibold mb-2 uppercase tracking-widest">
-              Free with an account
-            </p>
-            <h2 className="text-2xl sm:text-4xl font-black text-white mb-3">
-              Unlimited Entertainment
-            </h2>
-            <p className="text-gray-300 text-sm sm:text-base mb-6 max-w-xl mx-auto">
-              Sign up to save your watchlist and pick up where you left off on any device.
-            </p>
-            <Link to="/signup" className="inline-block btn-subscribe px-8 py-3 text-base font-bold">
-              Sign up free →
-            </Link>
+      {recordings.length > 0 && <Rail title="Full match replays" action={{ to: '/recordings', label: 'See all' }} itemClass="w-[280px] sm:w-[320px]">
+        {recordings.map((v) => <Link key={v.id} to={`/recordings/${v.id}`} className="group card overflow-hidden block">
+          <div className="relative aspect-video overflow-hidden"><SportArt sport={v.sport} image={mediaUrl(v.thumbnailUrl)} /></div>
+          <div className="p-3"><span className="text-[10px] font-bold text-brand-red uppercase">Full match replay</span><h3 className="mt-1 text-sm font-bold text-white line-clamp-2 group-hover:text-brand-red">{v.title}</h3></div>
+        </Link>)}
+      </Rail>}
+
+      {/* Latest AI highlights */}
+      <Rail title="Latest highlights" subtitle="AI-generated moments, newest first" action={{ to: '/highlights', label: 'See all' }} itemClass="w-[160px] sm:w-[190px]">
+        {highlights.loading ? [<CardSkeleton key="s" count={6} tall />]
+          : highlights.items.length ? highlights.items.map((c) => <HighlightCard key={c.id} clip={c} onOpen={playHighlight} />)
+            : [(
+              <div key="empty" className="w-[min(560px,calc(100vw-2rem))]">
+                <EmptyState compact icon={IoFlash} title="No highlights published yet">New AI-generated moments appear here once they're published.</EmptyState>
+              </div>
+            )]}
+      </Rail>
+
+      {/* Crimson promo: the highlights feed (real feature, real count) */}
+      <section className="page-x mb-10">
+        <Link to="/highlights" className="group relative block overflow-hidden rounded-2xl promo px-6 py-8 sm:px-10 sm:py-10">
+          <div className="absolute inset-0 speed-lines" aria-hidden="true" />
+          <div className="absolute -right-10 top-1/2 -translate-y-1/2 w-72 h-72 rounded-full bg-brand-red/40 blur-3xl" aria-hidden="true" />
+          <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+            <div>
+              <p className="eyebrow !text-white/80 flex items-center gap-1.5"><IoFlash size={15} /> AI highlights</p>
+              <h2 className="headline text-white text-[38px] sm:text-[52px] mt-2">Full match in.<br />Best moments out.</h2>
+              <p className="text-sm text-white/75 mt-3 max-w-md">Our AI clipping pipeline cuts every uploaded match into short moments, reviewed and published by the team.</p>
+            </div>
+            <span className="inline-flex items-center gap-2 h-12 px-6 rounded-xl bg-white text-black font-bold self-start sm:self-auto group-hover:bg-brand-red group-hover:text-white transition-colors">
+              {highlights.total ? `Watch ${highlights.total} highlight${highlights.total === 1 ? '' : 's'}` : 'Open highlights'} <IoChevronForward size={16} />
+            </span>
           </div>
+        </Link>
+      </section>
+
+      {/* Upcoming */}
+      <Rail title="Upcoming matches" action={{ to: '/explore', label: 'All fixtures' }} itemClass="w-[290px] sm:w-[320px]">
+        {fixtures.loading ? [<CardSkeleton key="s" count={3} wide />]
+          : upcoming.length ? upcoming.map((e) => <FixtureCard key={e.id} event={e} />)
+            : [(
+              <div key="empty" className="w-[min(560px,calc(100vw-2rem))]">
+                <EmptyState compact icon={IoCalendarOutline} title="No upcoming fixtures in our data">We show today's and tomorrow's matches from our fixtures provider.</EmptyState>
+              </div>
+            )]}
+      </Rail>
+
+
+      {/* Popular sports */}
+      <section className="page-x mb-10">
+        <h2 className="section-title">Popular sports</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          {SPORTS.map((s) => {
+            const n = s.fixtures ? fixtureCount(s.key) : 0;
+            return <SportTile key={s.key} sport={s} to={`/sports/${s.key}`} image={sportImage(s.key)} meta={n ? `${n} upcoming or live` : undefined} />;
+          })}
         </div>
+      </section>
+
+      {/* Tournaments with fixtures right now */}
+      {tournaments.length > 0 && (
+        <Rail title="Popular tournaments" subtitle="Competitions with fixtures in the next 48 hours" itemClass="w-[260px]">
+          {tournaments.map((t, i) => (
+            <TournamentCard key={t.name} tournament={t} featured={i === 0} to={`/sports/${t.sport}?league=${encodeURIComponent(t.name)}`} />
+          ))}
+        </Rail>
       )}
-    </main>
+
+
+      <GuestPrompt />
+    </div>
   );
 }

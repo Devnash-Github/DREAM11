@@ -1,3 +1,7 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const required = ['MONGODB_URI', 'REDIS_URL', 'JWT_ACCESS_SECRET', 'TMDB_API_KEY'];
 const missing = required.filter((k) => !process.env[k]);
 if (missing.length) {
@@ -30,9 +34,8 @@ export const env = {
   gemini: {
     apiKey: e.GEMINI_API_KEY || '',
     embedModel: e.GEMINI_EMBED_MODEL || 'gemini-embedding-2',
-    // Verified against the live API (function calling + streaming). 2.5-flash-lite answered in ~3s with a generous
-    // free quota; the 3.5 models and the newest 3.8 were slow or overloaded (26-39s, 503s) when tested.
-    chatModel: e.GEMINI_CHAT_MODEL || 'gemini-2.5-flash-lite',
+    // Current public Gemini Flash-Lite model; deployments can select another supported model in .env.
+    chatModel: e.GEMINI_CHAT_MODEL || 'gemini-3.1-flash-lite',
     chatFallbackModels: (e.GEMINI_CHAT_FALLBACK_MODELS ?? 'gemini-3.5-flash-lite').split(',').map((m) => m.trim()).filter(Boolean),
     embedDims: Number(e.GEMINI_EMBED_DIMS) || 768,
   },
@@ -45,4 +48,21 @@ export const env = {
     embedBudget: Number(e.SYNC_EMBED_BUDGET) || 200,    // max embeddings per run (stays inside the free quota)
   },
   aws: { region: e.AWS_REGION || 'ap-south-1', bucket: e.S3_BUCKET || '' },
+  // MomentLoop media storage (original uploads, generated clips, thumbnails). Local disk for now;
+  // everything goes through src/storage/media.js so a cloud store can replace it later.
+  media: {
+    root: path.resolve(e.MEDIA_ROOT || path.join(serverDir, 'storage')),
+    highlightRoot: path.resolve(e.HIGHLIGHT_ROOT || path.join(serverDir, '..', '..', 'highlight')),
+    maxUploadBytes: (Number(e.MAX_UPLOAD_MB) || 2048) * 1024 * 1024,
+    uploadTimeoutMs: (Number(e.UPLOAD_TIMEOUT_MINUTES) || 120) * 60_000,
+    ffmpegPath: e.FFMPEG_PATH || 'ffmpeg',
+    ffprobePath: e.FFPROBE_PATH || 'ffprobe',
+  },
+  // The separate AI clipping service (sport-video-AI-analysis). Called server-side only.
+  pipeline: {
+    url: (e.AI_PIPELINE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, ''),
+    backend: e.AI_PIPELINE_BACKEND || '',           // empty = use the pipeline's own configured llm_backend
+    timeoutMs: (Number(e.AI_PIPELINE_TIMEOUT_MINUTES) || 60) * 60_000,
+    idleTimeoutMs: (Number(e.AI_PIPELINE_IDLE_SECONDS) || 180) * 1000, // pipeline sends a keepalive every 30 s
+  },
 };

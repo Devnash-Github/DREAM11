@@ -4,6 +4,8 @@ import { LogoMark } from '../ui/Logo';
 import UserAvatar from '../ui/UserAvatar';
 import { useApp } from '../../context/AppContext';
 import TitleCards from './TitleCards';
+import { Link } from 'react-router-dom';
+import { mediaUrl } from '../../api/highlights';
 
 // Tiny whitelist formatter. Everything stays a React text node: only **bold**, "- " bullets and
 // paragraphs are recognised, so model output can never inject markup, links or images.
@@ -53,10 +55,10 @@ function TypingDots() {
     <span role="status" aria-label={`${BOT_NAME} is typing`}>
       <span className="inline-flex items-center gap-1 py-1.5">
         {[0, 150, 300].map((d) => (
-          <span key={d} className="w-1.5 h-1.5 rounded-full bg-hotstar-gray animate-bounce" style={{ animationDelay: `${d}ms` }} />
+          <span key={d} className="w-1.5 h-1.5 rounded-full bg-brand-muted animate-bounce" style={{ animationDelay: `${d}ms` }} />
         ))}
       </span>
-      {slow && <span className="block text-[11px] text-hotstar-gray mt-1">Still working on it. The server may be waking up, this can take a moment.</span>}
+      {slow && <span className="block text-[11px] text-brand-muted mt-1">Still working on it. The server may be waking up, this can take a moment.</span>}
     </span>
   );
 }
@@ -66,7 +68,7 @@ export default function ChatMessage({ message, onOpenTitle, onRetry, canRetry })
   if (message.role === 'user') {
     return (
       <div className="flex justify-end items-end gap-2">
-        <div className="max-w-[calc(100%-2.25rem)] rounded-2xl rounded-br-md px-3.5 py-2 text-sm text-white bg-hotstar-gradient whitespace-pre-wrap break-words">
+        <div className="max-w-[calc(100%-2.25rem)] rounded-2xl rounded-br-md px-3.5 py-2 text-sm text-brand-on bg-brand-accent whitespace-pre-wrap break-words">
           {message.text}
         </div>
         <UserAvatar user={user} size={24} className="mb-0.5" />
@@ -79,22 +81,29 @@ export default function ChatMessage({ message, onOpenTitle, onRetry, canRetry })
       <LogoMark size={24} className="mt-1" />
       <div className="min-w-0 max-w-[calc(100%-2rem)]">
         {(message.text || message.pending || message.stopped) && (
-          <div className="inline-block max-w-full rounded-2xl rounded-bl-md px-3.5 py-2 text-sm text-[#e1e6f0] bg-white/[0.07] border border-white/5 break-words">
+          <div className="inline-block max-w-full rounded-2xl rounded-bl-md px-3.5 py-2 text-sm text-[#EDEDED] bg-white/[0.07] border border-white/5 break-words">
             {message.text ? <FormattedText text={message.text} /> : message.pending ? <TypingDots /> : null}
-            {message.stopped && <span className="block text-[11px] text-hotstar-gray mt-1">Stopped</span>}
+            {message.stopped && <span className="block text-[11px] text-brand-muted mt-1">Stopped</span>}
           </div>
         )}
         {message.error && (
           <div role="alert" className="inline-block max-w-full rounded-2xl rounded-bl-md px-3.5 py-2 text-sm text-red-200 bg-red-500/10 border border-red-500/30">
             {message.error}
             {canRetry && (
-              <button type="button" onClick={onRetry} className="block mt-1.5 text-xs font-semibold text-white underline underline-offset-2 hover:text-blue-300">
+              <button type="button" onClick={onRetry} className="block mt-1.5 text-xs font-semibold text-white underline underline-offset-2 hover:text-brand-red">
                 Try again
               </button>
             )}
           </div>
         )}
         <TitleCards titles={message.titles} onOpen={onOpenTitle} />
+        {message.content?.length > 0 && <div className="mt-2 flex max-w-full gap-2 overflow-x-auto pb-2">
+          {message.content.map((item) => <Link key={`${item.kind}:${item.id}`} to={item.url}
+            className="flex-none w-36 overflow-hidden rounded-xl border border-brand-line bg-brand-card hover:border-brand-red/60">
+            <div className="aspect-video bg-brand-bg">{item.thumbnailUrl && <img src={mediaUrl(item.thumbnailUrl)} alt="" loading="lazy" className="w-full h-full object-cover" />}</div>
+            <div className="p-2"><p className="text-[10px] uppercase font-bold text-brand-red">{item.kind === 'replay' ? 'Full match replay' : 'Highlight'}</p><p className="mt-1 text-xs text-white line-clamp-2">{item.title}</p></div>
+          </Link>)}
+        </div>}
       </div>
     </div>
   );

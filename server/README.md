@@ -1,4 +1,6 @@
-# JioHotstar API
+# DREAM11 API
+
+The current sports API adds published replays (`/api/recordings`), private admin upload and clip review (`/api/admin`), published highlights (`/api/highlights`), authenticated sports My List (`/api/sports-list`), and SPORTY chat/RAG (`/api/chat`, `/api/rag/search`, `/api/internal/sync`). The movie/TMDB endpoints and older chatbot notes below document retained legacy code. See the root README and `../DREAM11_PROGRESS.md` for current setup, test results and limitations.
 
 Express + MongoDB (Mongoose) + Redis. Auth: email/password and Google OAuth (code + PKCE). Catalog data is TMDB, proxied and cached in Redis.
 
@@ -23,7 +25,8 @@ Frontend dev server proxies `/api` here (see `vite.config.js`).
 | `GET/POST /watchlist`, `POST /watchlist/bulk`, `DELETE /watchlist/:type/:id` | auth required |
 | `GET/PUT /history`, `DELETE /history/:type/:id` | continue-watching; auth required |
 | `GET/PATCH/DELETE /me`, `POST /me/avatar` | avatar needs `S3_BUCKET` |
-| `GET /sports/matches` | placeholder data |
+| `GET /sports/fixtures?sport=`, `GET /sports/titles?sport=` | real fixtures (TheSportsDB) / TMDB sports titles |
+| Highlights, media, admin | see the root `README.md` |
 
 Protected routes take `Authorization: Bearer <accessToken>` (15 min). Refresh token is an httpOnly cookie (30 days, single-use).
 
