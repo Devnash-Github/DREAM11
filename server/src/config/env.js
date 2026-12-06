@@ -47,7 +47,18 @@ export const env = {
     token: e.SYNC_TOKEN || '',                          // shared secret for the cron-triggered catalog sync
     embedBudget: Number(e.SYNC_EMBED_BUDGET) || 200,    // max embeddings per run (stays inside the free quota)
   },
-  aws: { region: e.AWS_REGION || 'ap-south-1', bucket: e.S3_BUCKET || '' },
+  tigris: {
+    endpoint: e.TIGRIS_ENDPOINT || 'https://t3.storage.dev',
+    region: e.TIGRIS_REGION || 'auto',
+    bucket: e.TIGRIS_BUCKET || '',
+    accessKeyId: e.TIGRIS_ACCESS_KEY_ID || '',
+    secretAccessKey: e.TIGRIS_SECRET_ACCESS_KEY || '',
+    enabled: Boolean(
+      e.TIGRIS_BUCKET &&
+      e.TIGRIS_ACCESS_KEY_ID &&
+      e.TIGRIS_SECRET_ACCESS_KEY
+    ),
+  },
   // MomentLoop media storage (original uploads, generated clips, thumbnails). Local disk for now;
   // everything goes through src/storage/media.js so a cloud store can replace it later.
   media: {
