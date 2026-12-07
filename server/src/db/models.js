@@ -127,7 +127,8 @@ const sourceVideoSchema = new mongoose.Schema({
   storageKey: String,                   // e.g. "originals/<id>.mp4", set once the upload completes
   thumbKey: String,
   duration: Number,
-  uploadedBy: userRef,
+  importKey: String,
+  uploadedBy: { ...userRef, required() { return !this.importKey; } },
   status: { type: String, enum: VIDEO_STATUSES, default: 'awaiting_upload', index: true },
   processing: {
     queuedAt: Date,
@@ -147,6 +148,7 @@ const sourceVideoSchema = new mongoose.Schema({
   publishedAt: Date,
 }, opts);
 sourceVideoSchema.index({ status: 1, 'processing.queuedAt': 1 });
+sourceVideoSchema.index({ importKey: 1 }, { unique: true, sparse: true });
 export const SourceVideo = mongoose.model('SourceVideo', sourceVideoSchema);
 
 const clipSchema = new mongoose.Schema({

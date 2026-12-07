@@ -1,6 +1,4 @@
-// Local media storage. Every file is addressed by a *storage key* we generate ("clips/<objectId>.mp4"),
-// never by a user-supplied name, and every key is re-validated before it touches the filesystem.
-// Swapping this module for S3/GCS later only needs the same functions.
+// Storage abstraction. Every file is addressed by a generated, validated storage key.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -9,13 +7,25 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { env } from '../config/env.js';
 import { AppError } from '../middleware/errors.js';
+import { headObject, uploadFile, downloadFile, getObjectRange, deleteObject, isMissing } from './tigris.js';
 
 const DIRS = ['originals', 'clips', 'thumbs', 'tmp'];
 const KEY_RE = /^(originals|clips|thumbs|tmp)\/[a-f0-9]{24}(?:-[a-z0-9]{1,16})?\.(mp4|mov|webm|mkv|jpg|part)$/;
-const LIBRARY_KEY_RE = /^library\/(cricket|football|hockey)\/([a-zA-Z0-9_-]+\.mp4)$/;
+const LIBRARY_KEY_RE = /^library\/(cricket|football|hockey)\/([a-zA-Z0-9_-]+\.(?:mp4|mov|webm|mkv))$/;
 
 export async function ensureStorage() {
   await Promise.all(DIRS.map((d) => fsp.mkdir(path.join(env.media.root, d), { recursive: true })));
+  // Startup runs before the HTTP listener, so these files belong to interrupted uploads/jobs.
+  const dirs = env.media.mode === 'tigris' ? ['tmp', 'originals'] : ['originals'];
+  for (const dir of dirs) {
+    for (const entry of await fsp.readdir(path.join(env.media.root, dir), { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const name = entry.name;
+      if (dir === 'tmp' || (/^[a-f0-9]{24}\.(mp4|mov|webm|mkv)\.part$/.test(name))) {
+        await fsp.rm(path.join(env.media.root, dir, name), { force: true });
+      }
+    }
+  }
 }
 
 /** Storage key -> absolute path. Throws on anything that isn't a key we could have generated. */
@@ -33,11 +43,30 @@ export const keyFor = (dir, id, ext, suffix) => `${dir}/${String(id)}${suffix ? 
 export async function removeKey(key) {
   if (!key) return;
   if (LIBRARY_KEY_RE.test(key)) throw new Error('Imported highlight originals cannot be deleted here');
+  resolveKey(key);
+  if (env.media.mode === 'tigris') return deleteObject(key);
   await fsp.rm(resolveKey(key), { force: true });
 }
 
 export async function statKey(key) {
+  resolveKey(key);
+  if (env.media.mode === 'tigris') {
+    const h = await headObject(key);
+    return h ? { size: h.ContentLength, mtime: h.LastModified, isFile: () => true } : null;
+  }
   try { return await fsp.stat(resolveKey(key)); } catch { return null; }
+}
+
+const MIME = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', jpg: 'image/jpeg' };
+export async function putFile(key, file) {
+  resolveKey(key);
+  if (env.media.mode === 'tigris') await uploadFile(key, file, MIME[key.split('.').pop()] || 'application/octet-stream');
+  else if (path.resolve(file) !== resolveKey(key)) await fsp.copyFile(file, resolveKey(key));
+}
+export async function downloadKey(key, file) {
+  resolveKey(key);
+  if (env.media.mode === 'tigris') return downloadFile(key, file);
+  return fsp.copyFile(resolveKey(key), file);
 }
 
 // ── Uploads ─────────────────────────────────────────────────────────────────────────────────────
@@ -60,12 +89,13 @@ function sniffFamily(head) {
  * Writes to a .part file first and renames on success, so a half-written upload is never served.
  */
 export async function receiveUpload(req, key, { mimeType, maxBytes }) {
+  resolveKey(key);
   const type = UPLOAD_TYPES[mimeType];
   if (!type) throw new AppError(415, 'Unsupported video type');
   const declared = Number(req.headers['content-length']);
   if (Number.isFinite(declared) && declared > maxBytes) throw new AppError(413, 'File is too large');
 
-  const finalPath = resolveKey(key);
+  const finalPath = env.media.mode === 'tigris' ? resolveKey(keyFor('tmp', key.split('/')[1].split('.')[0], key.split('.').pop())) : resolveKey(key);
   const partPath = `${finalPath}.part`;
   let bytes = 0;
   let head = Buffer.alloc(0);
@@ -88,7 +118,7 @@ export async function receiveUpload(req, key, { mimeType, maxBytes }) {
     if (bytes === 0) throw new AppError(400, 'Empty upload');
     if (sniffFamily(head) !== type.family) throw new AppError(415, 'File content does not match a supported video format');
     await fsp.rename(partPath, finalPath);
-    return { bytes };
+    return { bytes, localPath: finalPath };
   } catch (err) {
     await fsp.rm(partPath, { force: true }).catch(() => {});
     if (err instanceof AppError) throw err;
@@ -98,17 +128,15 @@ export async function receiveUpload(req, key, { mimeType, maxBytes }) {
 }
 
 // ── Serving (HTTP byte ranges) ──────────────────────────────────────────────────────────────────
-const MIME = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', jpg: 'image/jpeg' };
-
 /** Sends a stored file with Range support (seeking) and conservative caching. */
 export async function sendKey(req, res, key, { cache = 'private, max-age=300' } = {}) {
   const abs = resolveKey(key);
-  if (LIBRARY_KEY_RE.test(key)) {
+  if (env.media.mode === 'local' && LIBRARY_KEY_RE.test(key)) {
     const realRoot = await fsp.realpath(env.media.highlightRoot).catch(() => null);
     const realFile = await fsp.realpath(abs).catch(() => null);
     if (!realRoot || !realFile || !realFile.startsWith(realRoot + path.sep)) throw new AppError(404, 'Media not found');
   }
-  const st = await fsp.stat(abs).catch(() => null);
+  const st = await statKey(key);
   if (!st?.isFile()) throw new AppError(404, 'Media not found');
   const ext = key.split('.').pop();
   res.set({
@@ -131,7 +159,7 @@ export async function sendKey(req, res, key, { cache = 'private, max-age=300' } 
     }
     if (m[1] === '') { start = Math.max(0, st.size - Number(m[2])); } // suffix range: last N bytes
     else { start = Number(m[1]); end = m[2] === '' ? end : Math.min(Number(m[2]), end); }
-    if (start > end || start >= st.size) {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= st.size || (m[1] === '' && Number(m[2]) === 0)) {
       res.set('Content-Range', `bytes */${st.size}`);
       return res.status(416).end();
     }
@@ -139,6 +167,14 @@ export async function sendKey(req, res, key, { cache = 'private, max-age=300' } 
   }
   res.set('Content-Length', String(end - start + 1));
   if (req.method === 'HEAD') return res.end();
+  if (env.media.mode === 'tigris') {
+    let object;
+    try { object = await getObjectRange(key, start, end); }
+    catch (err) { if (isMissing(err)) throw new AppError(404, 'Media not found'); throw err; }
+    object.Body.on('error', () => res.destroy());
+    res.on('close', () => object.Body.destroy());
+    return object.Body.pipe(res);
+  }
   const stream = fs.createReadStream(abs, { start, end });
   stream.on('error', () => res.destroy());
   res.on('close', () => stream.destroy());

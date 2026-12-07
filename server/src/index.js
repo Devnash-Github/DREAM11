@@ -11,8 +11,10 @@ import { importFolderHighlights } from './services/folderHighlights.js';
 
 await connectDb();
 await ensureStorage();
-await importFolderHighlights().then((count) => console.log(`[highlights] found ${count} folder clips`))
-  .catch((err) => console.error('[highlights] folder import failed:', err.message));
+if (env.media.mode === 'local') {
+  await importFolderHighlights().then((count) => console.log(`[highlights] found ${count} folder clips`))
+    .catch((err) => console.error('[highlights] folder import failed:', err.message));
+}
 const server = app.listen(env.port, () => console.log(`API listening on :${env.port}`));
 // Large admin video uploads can take longer than Node's default 5-minute request timeout.
 server.requestTimeout = env.media.uploadTimeoutMs;

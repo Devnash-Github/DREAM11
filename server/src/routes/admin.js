@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import fsp from 'node:fs/promises';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { SourceVideo, Clip } from '../db/models.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { AppError, asyncHandler } from '../middleware/errors.js';
-import { UPLOAD_TYPES, keyFor, receiveUpload, removeKey, resolveKey } from '../storage/media.js';
+import { UPLOAD_TYPES, keyFor, receiveUpload, removeKey, resolveKey, putFile } from '../storage/media.js';
 import { probe, thumbnail } from '../services/ffmpeg.js';
 import { health as pipelineHealth } from '../services/pipeline.js';
 import { MEDIA_SPORTS, adminClip, adminVideo } from '../services/highlights.js';
@@ -98,21 +99,33 @@ router.put('/videos/:id/file', asyncHandler(async (req, res) => {
   }
   const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   const key = keyFor('originals', video._id, UPLOAD_TYPES[video.mimeType].ext);
+  let localPath;
+  let thumbPath;
+  const thumbKey = keyFor('thumbs', video._id, 'jpg', 'src');
   try {
     if (contentType !== video.mimeType) throw new AppError(415, 'Content-Type does not match the declared video type');
-    const { bytes } = await receiveUpload(req, key, { mimeType: video.mimeType, maxBytes: env.media.maxUploadBytes });
-    const info = await probe(resolveKey(key));
-    const thumbKey = keyFor('thumbs', video._id, 'jpg', 'src');
-    const hasThumb = await thumbnail(resolveKey(key), resolveKey(thumbKey), Math.min(5, (info.duration || 2) / 4));
+    const received = await receiveUpload(req, key, { mimeType: video.mimeType, maxBytes: env.media.maxUploadBytes });
+    const { bytes } = received;
+    localPath = received.localPath;
+    const info = await probe(localPath);
+    thumbPath = env.media.mode === 'tigris' ? resolveKey(keyFor('tmp', video._id, 'jpg', 'src')) : resolveKey(thumbKey);
+    const hasThumb = await thumbnail(localPath, thumbPath, Math.min(5, (info.duration || 2) / 4));
+    if (env.media.mode === 'tigris') {
+      await putFile(key, localPath);
+      if (hasThumb) await putFile(thumbKey, thumbPath);
+    }
     video.set({
       storageKey: key, size: bytes, duration: info.duration ?? undefined, thumbKey: hasThumb ? thumbKey : undefined,
       status: 'queued', 'processing.queuedAt': new Date(), 'processing.message': 'Waiting for the AI pipeline',
     });
     await video.save();
   } catch (err) {
+    await Promise.all([removeKey(key), removeKey(thumbKey)]).catch(() => {});
     await SourceVideo.updateOne({ _id: video._id }, { $set: { status: 'awaiting_upload' } });
     req.resume(); // drain whatever the client is still sending so the error response can be delivered
     throw err;
+  } finally {
+    if (env.media.mode === 'tigris') await Promise.all([localPath, thumbPath].filter(Boolean).map((p) => fsp.rm(p, { force: true }).catch(() => {})));
   }
   kick();
   res.json({ video: adminVideo(video) });

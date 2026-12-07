@@ -10,6 +10,12 @@ if (missing.length) {
 }
 
 const e = process.env;
+const storageMode = e.MEDIA_STORAGE || (e.NODE_ENV === 'production' ? 'tigris' : 'local');
+if (!['local', 'tigris'].includes(storageMode)) throw new Error('MEDIA_STORAGE must be local or tigris');
+if (storageMode === 'tigris') {
+  const missingTigris = ['TIGRIS_ENDPOINT', 'TIGRIS_REGION', 'TIGRIS_BUCKET', 'TIGRIS_ACCESS_KEY_ID', 'TIGRIS_SECRET_ACCESS_KEY'].filter((k) => !e[k]);
+  if (missingTigris.length) throw new Error(`Missing env vars: ${missingTigris.join(', ')}`);
+}
 if (e.NODE_ENV !== 'test' && (e.JWT_ACCESS_SECRET.length < 32 || /change-?me/i.test(e.JWT_ACCESS_SECRET))) {
   console.error('JWT_ACCESS_SECRET is too weak: use 32+ random chars (openssl rand -hex 32)');
   process.exit(1);
@@ -62,6 +68,7 @@ export const env = {
   // MomentLoop media storage (original uploads, generated clips, thumbnails). Local disk for now;
   // everything goes through src/storage/media.js so a cloud store can replace it later.
   media: {
+    mode: e.NODE_ENV === 'test' ? 'local' : storageMode,
     root: path.resolve(e.MEDIA_ROOT || path.join(serverDir, 'storage')),
     highlightRoot: path.resolve(e.HIGHLIGHT_ROOT || path.join(serverDir, '..', '..', 'highlight')),
     maxUploadBytes: (Number(e.MAX_UPLOAD_MB) || 2048) * 1024 * 1024,

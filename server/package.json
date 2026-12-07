@@ -10,7 +10,9 @@
     "ingest": "node --env-file=.env src/rag/cli.js",
     "admin:grant": "node --env-file=.env src/scripts/admin.js grant",
     "admin:revoke": "node --env-file=.env src/scripts/admin.js revoke",
-    "admin:list": "node --env-file=.env src/scripts/admin.js list"
+    "admin:list": "node --env-file=.env src/scripts/admin.js list",
+    "videos:dry-run": "node src/scripts/migrateVideos.js",
+    "videos:migrate": "node --env-file=.env src/scripts/migrateVideos.js --apply"
   },
   "engines": {
     "node": ">=20.6"

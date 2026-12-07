@@ -8,7 +8,7 @@ import fsp from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { SourceVideo, Clip } from '../db/models.js';
-import { resolveKey, keyFor, removeKey } from '../storage/media.js';
+import { resolveKey, keyFor, removeKey, downloadKey, putFile } from '../storage/media.js';
 import { probe, faststart, thumbnail } from '../services/ffmpeg.js';
 import * as pipeline from '../services/pipeline.js';
 
@@ -69,9 +69,14 @@ async function update(id, set) {
 async function runJob(video) {
   const id = video._id;
   const createdClipIds = [];
+  let temporarySource;
   log(`processing ${id}`);
   try {
-    const source = resolveKey(video.storageKey);
+    const source = env.media.mode === 'tigris' ? resolveKey(keyFor('tmp', id, video.storageKey.split('.').pop(), 'src')) : resolveKey(video.storageKey);
+    if (env.media.mode === 'tigris') {
+      temporarySource = source;
+      await downloadKey(video.storageKey, source);
+    }
     await fsp.access(source).catch(() => { throw new pipeline.PipelineError('The original video file is missing from storage'); });
 
     const { ok } = await pipeline.health();
@@ -119,10 +124,17 @@ async function runJob(video) {
       try {
         if (!(await pipeline.downloadClip(filename, tmp))) { missing++; continue; }
         // Remux with faststart (lossless); if ffmpeg is unavailable keep the file as delivered.
-        if (!(await faststart(tmp, resolveKey(clipKey)))) await fsp.rename(tmp, resolveKey(clipKey));
-        const info = await probe(resolveKey(clipKey));
-        const hasThumb = await thumbnail(resolveKey(clipKey), resolveKey(thumbKey), Math.min(1, (info.duration || 2) / 2));
-        const stat = await fsp.stat(resolveKey(clipKey));
+        const localClip = env.media.mode === 'tigris' ? resolveKey(keyFor('tmp', clipId, 'mp4', 'clip')) : resolveKey(clipKey);
+        const localThumb = env.media.mode === 'tigris' ? resolveKey(keyFor('tmp', clipId, 'jpg', 'thumb')) : resolveKey(thumbKey);
+        try {
+          if (!(await faststart(tmp, localClip))) await fsp.rename(tmp, localClip);
+          const info = await probe(localClip);
+          const hasThumb = await thumbnail(localClip, localThumb, Math.min(1, (info.duration || 2) / 2));
+          const stat = await fsp.stat(localClip);
+          if (env.media.mode === 'tigris') {
+            await putFile(clipKey, localClip);
+            if (hasThumb) await putFile(thumbKey, localThumb);
+          }
         const event = events[meta.index] || {};
         const n = imported + 1;
         await Clip.create({
@@ -148,6 +160,9 @@ async function runJob(video) {
         });
         createdClipIds.push(clipId);
         imported++;
+        } finally {
+          if (env.media.mode === 'tigris') await Promise.all([localClip, localThumb].map((p) => fsp.rm(p, { force: true }).catch(() => {})));
+        }
       } catch (err) {
         await Promise.all([removeKey(clipKey), removeKey(thumbKey)]).catch(() => {});
         throw err;
@@ -178,5 +193,7 @@ async function runJob(video) {
     if (!(err instanceof pipeline.PipelineError)) console.error('[jobs]', err);
     await update(id, { status: 'failed', 'processing.finishedAt': new Date(), 'processing.error': clean(message) }).catch(() => {});
     log(`failed ${id}: ${message}`);
+  } finally {
+    if (temporarySource) await fsp.rm(temporarySource, { force: true }).catch(() => {});
   }
 }
