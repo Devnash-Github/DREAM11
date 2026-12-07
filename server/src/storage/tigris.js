@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { S3Client, HeadBucketCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../config/env.js';
 
 export const tigrisEnabled = env.media.mode === 'tigris';
@@ -69,6 +70,14 @@ export async function downloadFile(key, file) {
 
 export async function getObjectRange(key, start, end) {
   return tigris.send(new GetObjectCommand({ Bucket: bucket(), Key: key, Range: `bytes=${start}-${end}` }));
+}
+
+export const CLIP_URL_TTL_SECONDS = 600;
+
+// Sign GET without a Range header so the browser can seek to any byte range.
+export async function presignGetObject(key, { client = tigris, bucketName = bucket(), expiresIn = CLIP_URL_TTL_SECONDS } = {}) {
+  if (!client) throw new Error('Tigris storage is not configured');
+  return getSignedUrl(client, new GetObjectCommand({ Bucket: bucketName, Key: key }), { expiresIn });
 }
 
 export async function deleteObject(key) {
