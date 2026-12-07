@@ -10,7 +10,7 @@ import ChatInput from './ChatInput';
 import ChatLauncher from './ChatLauncher';
 
 const SEEN_KEY = 'hs_chat_seen';
-const SUGGESTIONS = ['Which cricket replays can I watch?', 'Show football highlights', 'What matches are upcoming?', 'Do we have hockey recordings?'];
+const SUGGESTIONS = ['Which cricket replays can I watch?', 'Explain JavaScript promises', 'Help me write an email', 'What causes eclipses?'];
 const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 const isMobile = () => window.matchMedia('(max-width: 767px)').matches;
 
@@ -136,7 +136,7 @@ export default function ChatWidget() {
               <div className="h-full flex flex-col items-center justify-center text-center px-2">
                 <LogoMark size={56} />
                 <h3 className="mt-4 text-lg font-bold text-white">Hi, I'm {BOT_NAME}!</h3>
-                <p className="mt-1 text-sm text-brand-muted max-w-[260px]">Ask me about matches, teams, tournaments, replays and highlights.</p>
+                <p className="mt-1 text-sm text-brand-muted max-w-[260px]">Ask about sports, coding, science, writing, math and more.</p>
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
                   {SUGGESTIONS.map((s) => (
                     <button

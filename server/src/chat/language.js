@@ -3,7 +3,7 @@
 
 const HINGLISH = new Set((
   'hai hain hoon ho hota hoti hoga kya kyun kyu kaun kaise kab kahan kidhar mujhe mera meri mere humein hamein tum tumhe aap aapko ' +
-  'yaar bhai batao bata bataiye bataao dekhna dekho dekhne dikhao dikha achha acha accha achhi achi achhe kuch koi nahi nhi kal aaj ' +
+  'yaar bhai namaste batao bata bataiye bataao dekhna dekho dekhne dikhao dikha achha acha accha achhi achi achhe kuch koi nahi nhi kal aaj ' +
   'wala wali wale mein mai main par pe se ko ka ke ki liye lagta lagti chahiye chahta chahti thoda thodi bahut mast badiya sahi karo kar ' +
   'sakta sakte sakti layak abhi phir toh bas sirf bilkul zyada jyada jaisa jaise aisa aisi kitna kitni suno batana'
 ).split(' '));

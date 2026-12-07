@@ -4,7 +4,7 @@ import { systemPrompt } from './persona.js';
 import { SPORTS_TOOL_DECLARATIONS, executeSportsTool } from './sportsTools.js';
 import { detectLang } from './language.js';
 import { smallTalk } from './smalltalk.js';
-import { pickLookups } from './router.js';
+import { pickLookups, needsSportsLookup } from './router.js';
 import { env } from '../config/env.js';
 
 export const MAX_ROUNDS = 4;
@@ -39,6 +39,7 @@ export async function runTurn({ userId, message, lang, history, emit, signal, lo
   signal.addEventListener('abort', abort, { once: true });
 
   const system = systemPrompt(effLang);
+  const sportsTurn = needsSportsLookup(message, history);
   const candidates = new Map();
   const verified = [];
   const collect = (result) => {
@@ -56,8 +57,8 @@ export async function runTurn({ userId, message, lang, history, emit, signal, lo
 
   // Server-side lookups first, handed to the model as text, so the usual question needs a single model call.
   let userText = message;
-  let forceTool = true;
-  if (env.chat.preRetrieval) {
+  let forceTool = sportsTurn;
+  if (sportsTurn && env.chat.preRetrieval) {
     const lookups = pickLookups(message);
     const results = await Promise.all(lookups.map(async (l) => ({ l, r: await executeSportsTool(l.name, l.args, { userId }) })));
     const good = results.filter(({ r }) => r.ok);
@@ -79,7 +80,7 @@ export async function runTurn({ userId, message, lang, history, emit, signal, lo
       const calls = [];
       let roundText = false;
       let end = null;
-      for await (const ev of streamGenerate({ system, contents, tools: SPORTS_TOOL_DECLARATIONS, signal: overall.signal, retries: rounds === 1 ? 2 : 0, model, forceTool: forceTool && rounds === 1 })) {
+      for await (const ev of streamGenerate({ system, contents, tools: sportsTurn ? SPORTS_TOOL_DECLARATIONS : [], signal: overall.signal, retries: rounds === 1 ? 2 : 0, model, forceTool: forceTool && rounds === 1 })) {
         if (ev.type === 'end') { end = ev; model = ev.model; continue; }
         parts.push(ev.part);
         if (ev.type === 'call') { calls.push(ev); continue; }
@@ -94,7 +95,7 @@ export async function runTurn({ userId, message, lang, history, emit, signal, lo
       if (!calls.length) {
         if (!text.trim()) {
           const fallback = end?.blocked || end?.finishReason === 'SAFETY'
-            ? "Sorry, I can't help with that one. Ask me about sports instead!"
+            ? "Sorry, I can't help with that request. Try asking another way."
             : "Sorry, I couldn't come up with an answer. Could you rephrase that?";
           text = fallback;
           emit('token', { text: fallback });

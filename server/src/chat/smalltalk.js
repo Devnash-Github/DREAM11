@@ -2,14 +2,14 @@ import { BOT_NAME } from './persona.js';
 
 const ANSWERS = {
   greet: {
-    en: `Hey! I'm ${BOT_NAME}, your sports companion. Ask me about matches, teams, tournaments, replays and highlights!`,
+    en: `Hey! I'm ${BOT_NAME}. Ask me about sports, coding, science, writing, math or everyday questions!`,
     hi: `नमस्ते! मैं ${BOT_NAME} हूँ, आपका खेल साथी। मुझसे मैच, टीम, टूर्नामेंट, रीप्ले और हाइलाइट्स के बारे में पूछिए!`,
     hinglish: `Namaste! Main ${BOT_NAME} hoon, aapka sports companion. Matches, teams, replays aur highlights ke baare mein poochhiye!`,
   },
   thanks: { en: "You're welcome! Want to find a match or highlight?", hi: 'आपका स्वागत है! कोई मैच या हाइलाइट ढूँढें?', hinglish: 'Koi baat nahi! Koi match ya highlight dhoondhein?' },
   bye: { en: 'See you at the next match!', hi: 'अगले मैच में मिलते हैं!', hinglish: 'Agle match mein milte hain!' },
   about: {
-    en: `I'm ${BOT_NAME}. I can find real fixtures, published replays and highlights on DREAM11.`,
+    en: `I'm ${BOT_NAME}. I can help with general questions and find verified fixtures, replays and highlights on DREAM11.`,
     hi: `मैं ${BOT_NAME} हूँ। मैं DREAM11 पर मैच की जानकारी, उपलब्ध रीप्ले और हाइलाइट्स ढूँढ सकता हूँ।`,
     hinglish: `Main ${BOT_NAME} hoon. DREAM11 par fixtures, replays aur highlights dhoondh sakta hoon.`,
   },

@@ -49,18 +49,46 @@ describe('token hardening', () => {
 });
 
 describe('account safety', () => {
-  it('Google sign-in takes over an unverified password account (pre-hijacking defence)', async () => {
-    const victim = await signup(21); // "attacker" registered the victim's email with a password
-    const stale = victim.headers['set-cookie'][0].match(/hs_refresh=([^;]+)/)[1];
-
+  it('creates one Google account per subject and rejects email collisions', async () => {
     const { upsertGoogleUser } = await import('../src/services/users.js');
-    const linked = await upsertGoogleUser({ sub: 'google-sub-1', email: 'user21@example.com', name: 'Real Owner', picture: null });
+    const first = await upsertGoogleUser({ sub: 'google-new-1', email: 'NewGoogle@example.com', name: 'New User' });
+    const again = await upsertGoogleUser({ sub: 'google-new-1', email: 'newgoogle@example.com', name: 'New User' });
+    assert.equal(String(first._id), String(again._id));
+    assert.equal(await t.models.User.countDocuments({ email: 'newgoogle@example.com' }), 1);
+    await assert.rejects(upsertGoogleUser({ sub: 'google-new-2', email: 'newgoogle@example.com' }), /account with this email exists/i);
+  });
 
-    assert.equal(linked.passwordHash, undefined, 'attacker password is gone');
+  it('requires the current password before starting account linking', async () => {
+    const { body: { accessToken } } = await signup(24);
+    const { env } = await import('../src/config/env.js');
+    const previous = { ...env.google };
+    env.google.clientId = 'test-client-id'; env.google.clientSecret = 'test-client-secret';
+    try {
+      const path = '/api/auth/google/link';
+      assert.equal((await request(t.app).post(path).set(auth(accessToken)).send({ password: 'wrong' })).status, 401);
+      const response = await request(t.app).post(path).set(auth(accessToken)).send({ password: 'password123' });
+      assert.equal(response.status, 200);
+      assert.match(response.body.authorizationUrl, /^https:\/\/accounts\.google\.com\//);
+      assert.equal((await t.models.User.findOne({ email: 'user24@example.com' })).googleId, undefined);
+    } finally { Object.assign(env.google, previous); }
+  });
+
+  it('Google sign-in cannot take over a password account; explicit linking preserves its role and password', async () => {
+    const victim = await signup(21);
+    const stale = victim.headers['set-cookie'][0].match(/hs_refresh=([^;]+)/)[1];
+    const { upsertGoogleUser, linkGoogleUser } = await import('../src/services/users.js');
+    await t.models.User.updateOne({ email: 'user21@example.com' }, { role: 'admin' });
+    await assert.rejects(upsertGoogleUser({ sub: 'google-sub-1', email: 'user21@example.com', name: 'Real Owner' }), /account with this email exists/i);
+    const linked = await linkGoogleUser(victim.body.user.id, { sub: 'google-sub-1', email: 'user21@example.com' });
+    assert.equal(linked.role, 'admin');
+    assert.ok(linked.passwordHash);
+    assert.equal((await upsertGoogleUser({ sub: 'google-sub-1', email: 'user21@example.com' })).id, linked.id);
+    await assert.rejects(upsertGoogleUser({ sub: 'google-sub-2', email: 'user21@example.com' }), /account with this email exists/i);
     const login = await request(t.app).post('/api/auth/login').send({ email: 'user21@example.com', password: 'password123' });
-    assert.equal(login.status, 401);
+    assert.equal(login.status, 200);
     const refresh = await request(t.app).post('/api/auth/refresh').set('Cookie', `hs_refresh=${stale}`);
-    assert.equal(refresh.status, 401, 'attacker session is revoked');
+    assert.equal(refresh.status, 200);
+    assert.equal(await t.models.User.countDocuments({ email: 'user21@example.com' }), 1);
   });
 
   it('deleting a password account requires the password', async () => {

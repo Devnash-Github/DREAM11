@@ -19,9 +19,9 @@ async function openStream({ system, contents, tools, signal, retries, models, fo
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
     contents,
-    tools: [{ functionDeclarations: tools }],
+    ...(tools.length ? { tools: [{ functionDeclarations: tools }] } : {}),
     // ANY = the model must call a function; AUTO = it may answer directly.
-    toolConfig: { functionCallingConfig: { mode: forceTool ? 'ANY' : 'AUTO' } },
+    ...(tools.length ? { toolConfig: { functionCallingConfig: { mode: forceTool ? 'ANY' : 'AUTO' } } } : {}),
     // Thinking models spend part of this budget before answering; too small and the answer is cut off (MAX_TOKENS).
     generationConfig: { maxOutputTokens: 1500, temperature: 0.6 },
   });

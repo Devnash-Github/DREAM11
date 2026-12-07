@@ -11,6 +11,7 @@ const GOOGLE_ERRORS = {
   invalid_state: 'Sign-in expired. Please try again.',
   email_unverified: 'Your Google email is not verified.',
   google_failed: 'Google sign-in failed. Please try again.',
+  google_conflict: 'An account with this email already exists. Log in with your password, then link Google in Profile.',
   session: 'Could not start your session. Please sign in again.',
 };
 

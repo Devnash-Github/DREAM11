@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { FcGoogle } from 'react-icons/fc';
 import { AiOutlineMail } from 'react-icons/ai';
 import { BsPlayFill, BsShieldCheck } from 'react-icons/bs';
@@ -38,6 +38,7 @@ function ContinueCard({ item }) {
 export default function Profile() {
   const { user, updateName, logout, deleteAccount, watchlist } = useApp();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [history, setHistory] = useState([]);
   const [name, setName] = useState(user.name);
   const [saving, setSaving] = useState(false);
@@ -47,6 +48,9 @@ export default function Profile() {
   const [password, setPassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [linkPassword, setLinkPassword] = useState('');
+  const [linkError, setLinkError] = useState('');
+  const [linking, setLinking] = useState(false);
 
   useEffect(() => {
     api.get('/history').then((res) => setHistory(res.data)).catch(() => {});
@@ -128,7 +132,7 @@ export default function Profile() {
         <div className="card p-5 sm:p-6 mb-4">
           <div className="flex items-center gap-3 mb-5 text-sm text-brand-muted">
             {user.hasPassword ? <AiOutlineMail size={20} /> : <FcGoogle size={20} />}
-            Signed in with {user.hasPassword ? 'email and password' : 'Google'}
+            {user.hasGoogle && user.hasPassword ? 'Google and password are linked' : `Signed in with ${user.hasPassword ? 'email and password' : 'Google'}`}
           </div>
           <form onSubmit={save}>
             <label className="block text-brand-muted text-xs font-medium mb-2" htmlFor="name">Display name</label>
@@ -138,6 +142,22 @@ export default function Profile() {
             </div>
             {message.text && <p className={`text-xs mt-2 ${message.type === 'ok' ? 'text-white' : 'text-[#ff6b6b]'}`} role="status">{message.text}</p>}
           </form>
+          {params.get('google') === 'linked' && <p role="status" className="text-sm text-white mt-3">Google account linked successfully.</p>}
+          {user.hasPassword && !user.hasGoogle && (
+            <form className="mt-5 pt-5 border-t border-brand-line space-y-3" onSubmit={async (e) => {
+              e.preventDefault(); setLinkError(''); setLinking(true);
+              try {
+                const { data } = await api.post('/auth/google/link', { password: linkPassword });
+                window.location.assign(data.authorizationUrl);
+              } catch (err) { setLinkError(apiError(err)); setLinking(false); }
+            }}>
+              <p className="text-sm text-brand-muted">Link Google to sign in either way. Confirm your password first.</p>
+              <input type="password" value={linkPassword} onChange={(e) => setLinkPassword(e.target.value)}
+                autoComplete="current-password" placeholder="Current password" className="input max-w-sm" required />
+              {linkError && <p role="alert" className="text-red-400 text-xs">{linkError}</p>}
+              <button type="submit" disabled={linking} className="btn-secondary"><FcGoogle size={18} /> {linking ? 'Connecting…' : 'Link Google'}</button>
+            </form>
+          )}
           <div className="flex items-start gap-3 mt-5 pt-5 border-t border-brand-line text-xs text-brand-muted">
             <BsShieldCheck className="text-brand-red mt-0.5 flex-shrink-0" size={15} />
             <p>

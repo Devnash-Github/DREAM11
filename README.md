@@ -43,6 +43,8 @@ An admin uploads a recording through `/admin`, which retains the original, creat
 
 `POST /api/chat` retains authenticated SSE (`token`, `content`, `done`, `error`) and per-user Redis history/rate limits. SPORTY uses public sports recordings, published clips and provider fixtures. `GET /api/rag/search` searches a separate sports document collection, with Atlas vector search where available and local cosine/lexical fallback. `POST /api/internal/sync` remains token-protected. Gemini embeddings and model responses require a reachable configured Gemini API; the local Gemini embedding call returned 504 during this validation, so semantic indexing and live model chat are not verified end to end. Metadata lookup and local greetings work without Gemini.
 
+Sporty also answers general questions through Gemini, including coding, science, writing and mathematics. Sports and mixed questions use the existing verified sports lookups. Chat history and SSE endpoints are unchanged.
+
 See [DREAM11_PROGRESS.md](../DREAM11_PROGRESS.md) for the audit, exact test evidence and remaining limitations. Older chatbot and TMDB documentation below describes retained legacy modules and may not match the current sports-facing UI.
 
 > Working title only. Not affiliated with, endorsed by or connected to Dream Sports or the official Dream11 app; all logos and artwork in this repo are original. Get permission from the trademark owner before showing it publicly.

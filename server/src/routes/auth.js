@@ -8,8 +8,8 @@ import { User } from '../db/models.js';
 import { redis } from '../cache/redis.js';
 import { AppError, asyncHandler } from '../middleware/errors.js';
 import { rateLimit } from '../middleware/rateLimit.js';
-import { requireTrustedOrigin } from '../middleware/auth.js';
-import { findById, findByEmail, publicUser, upsertGoogleUser } from '../services/users.js';
+import { requireTrustedOrigin, requireAuth } from '../middleware/auth.js';
+import { findById, findByEmail, publicUser, upsertGoogleUser, linkGoogleUser } from '../services/users.js';
 import {
   signAccessToken, issueRefreshToken, consumeRefreshToken, revokeRefreshToken, refreshCookieOptions,
 } from '../services/tokens.js';
@@ -66,18 +66,32 @@ const googleClient = () => {
   return new OAuth2Client(env.google.clientId, env.google.clientSecret, `${env.apiUrl}/api/auth/google/callback`);
 };
 
-router.get('/google', asyncHandler(async (req, res) => {
+async function beginGoogle(res, linkUserId = null) {
   const client = googleClient();
   const state = crypto.randomBytes(24).toString('base64url');
   const { codeVerifier, codeChallenge } = await client.generateCodeVerifierAsync();
-  await redis.set(`oauth:${state}`, codeVerifier, 'EX', 600);
-  res.redirect(client.generateAuthUrl({
+  await redis.set(`oauth:${state}`, JSON.stringify({ codeVerifier, linkUserId }), 'EX', 600);
+  const authorizationUrl = client.generateAuthUrl({
     scope: ['openid', 'email', 'profile'],
     state,
     code_challenge: codeChallenge,
     code_challenge_method: CodeChallengeMethod.S256,
     prompt: 'select_account',
-  }));
+  });
+  if (linkUserId) res.json({ authorizationUrl });
+  else res.redirect(authorizationUrl);
+}
+
+router.get('/google', asyncHandler(async (req, res) => {
+  await beginGoogle(res);
+}));
+
+router.post('/google/link', requireAuth, requireTrustedOrigin, asyncHandler(async (req, res) => {
+  const { password } = z.object({ password: z.string().min(1) }).parse(req.body);
+  const user = await findById(req.userId);
+  if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) throw new AppError(401, 'Invalid password');
+  if (user.googleId) throw new AppError(409, 'Google is already linked');
+  await beginGoogle(res, String(user._id));
 }));
 
 router.get('/google/callback', asyncHandler(async (req, res) => {
@@ -85,18 +99,24 @@ router.get('/google/callback', asyncHandler(async (req, res) => {
   const { code, state, error } = req.query;
   if (error || typeof code !== 'string' || typeof state !== 'string') return fail('google_denied');
 
-  const verifier = await redis.getdel(`oauth:${state}`); // single-use state
-  if (!verifier) return fail('invalid_state');
+  const saved = await redis.getdel(`oauth:${state}`); // single-use state
+  if (!saved) return fail('invalid_state');
 
   const client = googleClient();
   try {
-    const { tokens } = await client.getToken({ code, codeVerifier: verifier });
+    const { codeVerifier, linkUserId } = JSON.parse(saved);
+    const { tokens } = await client.getToken({ code, codeVerifier });
     const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: env.google.clientId });
     const p = ticket.getPayload();
     if (!p?.email || !p.email_verified) return fail('email_unverified');
+    if (linkUserId) {
+      await linkGoogleUser(linkUserId, { sub: p.sub, email: p.email });
+      return res.redirect(`${env.frontendUrl}/profile?google=linked`);
+    }
     const user = await upsertGoogleUser({ sub: p.sub, email: p.email, name: p.name, picture: p.picture });
     res.cookie(COOKIE, await issueRefreshToken(user._id), refreshCookieOptions);
   } catch (err) {
+    if (err instanceof AppError && err.status === 409) return fail('google_conflict');
     req.log.error({ err: err.message }, 'google oauth failed');
     return fail('google_failed');
   }

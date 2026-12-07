@@ -33,6 +33,7 @@ Protected routes take `Authorization: Bearer <accessToken>` (15 min). Refresh to
 ## Design decisions
 **Auth**
 - Google OAuth uses the authorization-code flow with **PKCE** and a single-use `state` kept in Redis (10 min), so the callback can't be forged or replayed. The ID token is verified and the email must be Google-verified before an account is created or linked.
+- An existing password account with the same email is not automatically claimed by Google: its owner signs in with the password and links Google from Profile. Linking keeps the password and role. A different Google subject cannot use an already linked email.
 - Short-lived **access JWT (15 min)** in memory + long-lived **refresh token in an httpOnly cookie**, so XSS can't read the long-lived credential.
 - Refresh tokens are stored **hashed** (SHA-256), **rotated on every use**, and **reuse-detected**: replaying an already-used token after a 10 s grace window revokes every session of that user (stolen-cookie defence). The grace window keeps two tabs refreshing at once from logging the user out.
 - Cookie endpoints (`/refresh`, `/logout`) reject foreign `Origin` headers (CSRF); passwords are bcrypt (cost 12); login failures return one generic error to avoid account probing.

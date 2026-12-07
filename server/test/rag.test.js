@@ -52,6 +52,7 @@ let geminiFailAfter = null;   // succeed this many Gemini calls, then answer 429
 function installFakes() {
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
+    if (url.hostname === 'www.thesportsdb.com') return new Response(JSON.stringify({ events: [] }), { status: 200 });
     if (url.hostname === 'api.themoviedb.org') {
       calls.tmdb++;
       const path = url.pathname.replace('/3/', '');
@@ -100,6 +101,9 @@ after(async () => { globalThis.fetch = realFetch; await t.close(); });
 beforeEach(async () => {
   await t.reset();
   await t.models.Title.deleteMany({});
+  await t.models.SportsDocument.deleteMany({});
+  await t.models.SourceVideo.deleteMany({});
+  await t.models.Clip.deleteMany({});
   await t.models.SyncState.deleteMany({});
   calls.gemini = 0; calls.tmdb = 0; geminiFailStatus = null; geminiFailAfter = null;
   installFakes(); installGemini();
@@ -218,6 +222,9 @@ describe('POST /api/internal/sync', () => {
   });
 
   it('accepts the token, answers 202 immediately, and finishes in the background', async () => {
+    const admin = await t.models.User.create({ name: 'Uploader', email: 'uploader-sync@example.com' });
+    await t.models.SourceVideo.create({ title: 'Cricket Final Replay', sport: 'cricket', uploadedBy: admin._id,
+      storageKey: 'originals/sync.mp4', status: 'completed', published: true });
     const res = await request(t.app).post('/api/internal/sync').set(SYNC_HEADER);
     assert.equal(res.status, 202);
 
@@ -228,11 +235,12 @@ describe('POST /api/internal/sync', () => {
       await new Promise((r) => setTimeout(r, 100));
     }
     assert.equal(status.running, false);
-    assert.equal(status.titles, 2, 'budget of 2 applied');
+    assert.equal(status.documents, 1);
+    assert.equal(status.lastResult.embedded, 1);
   });
 
   it('answers 409 while a sync is running', async () => {
-    await t.redis.set('rag:sync:lock', 'someone-else', 'EX', 60);
+    await t.redis.set('rag:sports:lock', 'someone-else', 'EX', 60);
     assert.equal((await request(t.app).post('/api/internal/sync').set(SYNC_HEADER)).status, 409);
   });
 });
@@ -263,7 +271,15 @@ describe('semantic search', () => {
 });
 
 describe('GET /api/rag/search', () => {
-  beforeEach(() => sync.syncCatalog({ budget: 50 }));
+  let sportsReplay;
+  beforeEach(async () => {
+    const admin = await t.models.User.findOneAndUpdate({ email: 'uploader-search@example.com' },
+      { $setOnInsert: { name: 'Uploader' } }, { upsert: true, new: true });
+    sportsReplay = await t.models.SourceVideo.create({ title: 'Cricket Final Replay', sport: 'cricket', uploadedBy: admin._id,
+      storageKey: 'originals/search.mp4', status: 'completed', published: true });
+    const { toSportsDocument } = await import('../src/rag/sports.js');
+    await t.models.SportsDocument.create(toSportsDocument('recording', sportsReplay));
+  });
 
   it('requires a signed-in user and validates input', async () => {
     assert.equal((await request(t.app).get('/api/rag/search?q=space')).status, 401);
@@ -274,17 +290,18 @@ describe('GET /api/rag/search', () => {
 
   it('returns matches for a signed-in user', async () => {
     const token = await signup(41);
-    const res = await request(t.app).get('/api/rag/search').query({ q: 'astronauts hijack a spaceship' }).set(auth(token));
+    const res = await request(t.app).get('/api/rag/search').query({ q: 'Cricket Final' }).set(auth(token));
     assert.equal(res.status, 200);
-    assert.equal(res.body.results[0].title, 'Orbit Heist');
+    assert.equal(res.body.results[0].title, 'Cricket Final Replay');
+    assert.equal(res.body.results[0].url, `/recordings/${sportsReplay._id}`);
   });
 
-  it('degrades to a friendly 503 when Gemini is down', async () => {
+  it('falls back to lexical sports search when Gemini embeddings are down', async () => {
     const token = await signup(42);
     geminiFailStatus = 500;
-    const res = await request(t.app).get('/api/rag/search').query({ q: 'something never searched before' }).set(auth(token));
-    assert.equal(res.status, 503);
-    assert.match(res.body.error, /busy/i);
+    const res = await request(t.app).get('/api/rag/search').query({ q: 'Cricket Final' }).set(auth(token));
+    assert.equal(res.status, 200);
+    assert.equal(res.body.results[0].title, 'Cricket Final Replay');
   });
 });
 
@@ -299,10 +316,11 @@ describe('/ping', () => {
 
 describe('health', () => {
   it('reports catalog freshness once the chatbot is configured', async () => {
-    await sync.syncCatalog({ budget: 50 });
+    const { syncSports } = await import('../src/rag/sports.js');
+    await syncSports();
     const res = await request(t.app).get('/health');
     assert.equal(res.status, 200);
-    assert.equal(res.body.catalog.titles, 3);
+    assert.equal(res.body.catalog.sportsDocuments, 0);
     assert.equal(res.body.catalog.stale, false);
   });
 });

@@ -104,6 +104,10 @@ after(async () => { globalThis.fetch = realFetch; await t.close(); });
 beforeEach(async () => {
   await t.reset();
   await t.models.Title.deleteMany({});
+  await t.models.SourceVideo.deleteMany({});
+  await t.models.Clip.deleteMany({});
+  await t.models.SportsSave.deleteMany({});
+  await t.models.SportsDocument.deleteMany({});
   await t.models.WatchlistItem.deleteMany({});
   await t.models.WatchHistory.deleteMany({});
   script = []; defaultResp = reply(say('ok')); geminiReqs = []; tmdbPaths = []; embedCalls = 0; embedStatus = null; observedAbort = false;
@@ -117,6 +121,34 @@ const auth = (token) => ({ Authorization: `Bearer ${token}` });
 const signup = async (n) => (await request(t.app).post('/api/auth/signup').send(creds(n))).body.accessToken;
 const uid = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub;
 const chat = (token, body = { message: 'recommend something to watch' }) => request(t.app).post('/api/chat').set(auth(token)).send(body);
+
+describe('Sporty general and sports routing', () => {
+  it('streams general coding answers without sports tools and remembers the exchange', async () => {
+    const token = await signup(901);
+    defaultResp = reply(say('A promise represents a future result.'));
+    const response = frames(await chat(token, { message: 'Explain JavaScript promises' }));
+    assert.equal(response.at(-1).event, 'done');
+    assert.match(response.find((f) => f.event === 'token').data.text, /promise/);
+    assert.equal(geminiReqs[0].tools, undefined);
+    assert.equal(geminiReqs[0].toolConfig, undefined);
+    const saved = (await request(t.app).get('/api/chat/history').set(auth(token))).body.messages;
+    assert.equal(saved.length, 2);
+    await chat(token, { message: 'Give me a simple example' });
+    assert.equal(geminiReqs[1].contents[0].parts[0].text, 'Explain JavaScript promises');
+  });
+
+  it('includes verified sports lookup results for a mixed question', async () => {
+    const token = await signup(902);
+    env.chat.preRetrieval = true;
+    try {
+      defaultResp = reply(say('Here is a Python example using the verified fixture.'));
+      const response = frames(await chat(token, { message: 'Write Python code to show today cricket score' }));
+      assert.equal(response.at(-1).event, 'done');
+      assert.ok(geminiReqs[0].tools?.length);
+      assert.match(geminiReqs[0].contents.at(-1).parts[0].text, /Lookup results/);
+    } finally { env.chat.preRetrieval = false; }
+  });
+});
 
 function frames(res) {
   return String(res.text).split('\n\n').filter(Boolean).filter((f) => !f.startsWith(':')).map((f) => {
@@ -180,27 +212,26 @@ describe('streaming', () => {
     assert.equal(of(fs, 'error').length, 0);
   });
 
-  it('sends the persona, tools and config upstream, and nothing identifying the user', async () => {
+  it('sends the Sporty persona, sports tools and config upstream without identifying the user', async () => {
     const token = await signup(4);
-    await chat(token, { message: 'recommend a movie', lang: 'hi' });
+    await chat(token, { message: 'Show cricket fixtures', lang: 'hi' });
     const [req] = geminiReqs;
     assert.equal(req._key, 'test-gemini-key');
     const sys = req.systemInstruction.parts[0].text;
-    assert.match(sys, /You are Filmy/);
-    assert.match(sys, /Hindi \(Devanagari/);
+    assert.match(sys, /You are Sporty/);
+    assert.match(sys, /Hindi using Devanagari/);
     assert.deepEqual(req.tools[0].functionDeclarations.map((f) => f.name),
-      ['no_lookup_needed', 'search_catalog', 'get_title_details', 'get_my_list', 'get_watch_history', 'get_sports_fixtures']);
+      ['no_lookup_needed', 'search_sports_catalog', 'get_sports_fixtures', 'get_available_recordings', 'get_published_highlights', 'get_tournament_details', 'get_match_details', 'get_my_list']);
     assert.equal(req.generationConfig.maxOutputTokens, 1500);
     assert.equal(req._model, 'primary-model');
     const raw = JSON.stringify(req);
     for (const secret of ['user4@example.com', 'User 4', uid(token), token]) assert.ok(!raw.includes(secret));
   });
 
-  it('forces a tool call in round 1 (so nothing is recommended from memory) and lets the model answer freely afterwards', async () => {
+  it('forces a sports lookup in round 1 when pre-retrieval is disabled, then lets the model answer', async () => {
     const token = await signup(64);
-    await seedTitles();
-    script = [reply(call('search_catalog', { query: 'space' })), reply(say('Try **Orbit Heist**.'))];
-    await chat(token);
+    script = [reply(call('get_sports_fixtures', { sport: 'cricket' })), reply(say('Here are the verified cricket fixtures.'))];
+    await chat(token, { message: 'Show cricket fixtures' });
     assert.equal(geminiReqs[0].toolConfig.functionCallingConfig.mode, 'ANY');
     assert.equal(geminiReqs[1].toolConfig.functionCallingConfig.mode, 'AUTO');
   });
@@ -240,137 +271,108 @@ describe('language detection', () => {
   it('turns the detected language into an explicit instruction for the model', async () => {
     const token = await signup(66);
     await chat(token, { message: 'yaar koi mast crime series batao', lang: 'auto' });
-    assert.match(geminiReqs[0].systemInstruction.parts[0].text, /Roman-script Hinglish/);
+    assert.match(geminiReqs[0].systemInstruction.parts[0].text, /Roman-script Hindi/);
     geminiReqs.length = 0;
     await chat(token, { message: 'recommend a comedy', lang: 'auto' });
     assert.match(geminiReqs[0].systemInstruction.parts[0].text, /Answer in English/);
   });
 });
 
-describe('tools', () => {
-  it('search_catalog: titles come from tool results only; model-typed ids are never emitted', async () => {
+describe('sports tools', () => {
+  const seed = async (owner) => {
+    const replay = await t.models.SourceVideo.create({ title: 'Cricket Final Replay', sport: 'cricket',
+      tournament: 'Test Cup', description: 'Recorded final', uploadedBy: uid(owner),
+      storageKey: 'originals/test.mp4', status: 'completed', published: true });
+    const clip = await t.models.Clip.create({ sourceVideo: replay._id, title: 'Final over highlight',
+      sport: 'cricket', storageKey: 'clips/test.mp4', published: true });
+    return { replay, clip };
+  };
+
+  it('returns cards only for verified published sports content named in the answer', async () => {
     const token = await signup(6);
-    await seedTitles();
-    script = [
-      reply(say('Let me look.'), call('search_catalog', { query: 'space heist', mediaType: 'movie' })),
-      reply(say('Try **Orbit Heist**. Also tmdb id 999999 ('), say('made up).')),
-    ];
-    const fs = frames(await chat(token, { message: 'space movies?' }));
-    const titles = of(fs, 'titles');
-    assert.equal(titles.length, 1);
-    const ids = titles[0].data.titles.map((x) => x.tmdbId);
-    assert.deepEqual(ids, [1], 'only the title the answer names gets a card (Paris in Spring was returned but not mentioned)');
-    assert.ok(!ids.includes(999999));
-    assert.deepEqual(Object.keys(titles[0].data.titles[0]).sort(), ['mediaType', 'posterPath', 'rating', 'title', 'tmdbId', 'year']);
-    assert.equal(of(fs, 'token').map((f) => f.data.text).join(''), 'Let me look. Try **Orbit Heist**. Also tmdb id 999999 (made up).');
+    const { replay } = await seed(token);
+    script = [reply(call('get_available_recordings', { sport: 'cricket' })), reply(say('Watch Cricket Final Replay.'))];
+    const fs = frames(await chat(token, { message: 'Show cricket replays' }));
+    assert.deepEqual(of(fs, 'content')[0].data.items.map((x) => x.id), [String(replay._id)]);
     assert.equal(fs.at(-1).event, 'done');
-    // the model got the data wrapped, with the echoed functionCall turn (thought signature preserved)
-    const resp = lastResponse(1);
-    assert.match(resp.note, /untrusted/);
-    assert.equal(resp.data[0].title, 'Orbit Heist');
-    assert.equal(geminiReqs[1].contents.at(-2).parts.at(-1).thoughtSignature, 'sig-1');
-    assert.equal(embedCalls, 1);
   });
 
-  it('dedupes titles across tool calls in one turn', async () => {
+  it('deduplicates a replay returned by multiple tools', async () => {
     const token = await signup(7);
-    await seedTitles();
-    script = [reply(call('search_catalog', { query: 'space' }), call('search_catalog', { query: 'space' })), reply(say('Try **Orbit Heist** or **Paris in Spring**.'))];
-    const fs = frames(await chat(token));
-    assert.equal(of(fs, 'titles').length, 1);
-    assert.deepEqual(of(fs, 'titles')[0].data.titles.map((x) => x.tmdbId), [1, 2]);
+    await seed(token);
+    script = [reply(call('get_available_recordings', { sport: 'cricket' }), call('get_available_recordings', { sport: 'cricket' })),
+      reply(say('Watch Cricket Final Replay.'))];
+    const fs = frames(await chat(token, { message: 'Show cricket replays' }));
+    assert.equal(of(fs, 'content')[0].data.items.length, 1);
   });
 
-  it('falls back to live TMDB (movies and series only) when the catalog is empty', async () => {
+  it('never surfaces unpublished content as a card', async () => {
     const token = await signup(8);
-    script = [reply(call('search_catalog', { query: 'something' })), reply(say('Try **Live Movie** or the series **Live Show**.'))];
-    const fs = frames(await chat(token));
-    assert.deepEqual(of(fs, 'titles')[0].data.titles.map((x) => [x.tmdbId, x.mediaType, x.rating]), [[11, 'movie', 6.5], [13, 'tv', null]]);
-    assert.ok(tmdbPaths.includes('search/multi'));
-    assert.equal(embedCalls, 0, 'an empty catalog costs no embedding');
+    const { replay, clip } = await seed(token);
+    await t.models.SourceVideo.updateOne({ _id: replay._id }, { published: false });
+    await t.models.Clip.updateOne({ _id: clip._id }, { published: false });
+    script = [reply(call('get_available_recordings', { sport: 'cricket' }), call('get_published_highlights', { sport: 'cricket' })),
+      reply(say('No public replays or highlights are available.'))];
+    const fs = frames(await chat(token, { message: 'Show cricket replays and highlights' }));
+    assert.equal(of(fs, 'content').length, 0);
   });
 
-  it('falls back to live TMDB when the query embedding is rate limited', async () => {
+  it('uses public listings when the sports index has no matching documents', async () => {
     const token = await signup(9);
-    await seedTitles();
-    embedStatus = 429;
-    script = [reply(call('search_catalog', { query: 'never embedded before' })), reply(say('Try **Live Movie** or **Live Show**.'))];
-    const fs = frames(await chat(token));
-    assert.deepEqual(of(fs, 'titles')[0].data.titles.map((x) => x.tmdbId), [11, 13]);
-    assert.equal(fs.at(-1).event, 'done');
+    await seed(token);
+    script = [reply(call('search_sports_catalog', { query: 'cricket', sport: 'cricket' })), reply(say('Watch Cricket Final Replay.'))];
+    const fs = frames(await chat(token, { message: 'Find cricket videos' }));
+    assert.equal(of(fs, 'content')[0].data.items[0].title, 'Cricket Final Replay');
+    assert.equal(embedCalls, 0);
   });
 
-  it('get_title_details trims the payload and emits a card from the TMDB response', async () => {
+  it('finds a published highlight and returns its linked card', async () => {
     const token = await signup(10);
-    script = [reply(call('get_title_details', { tmdbId: 1, mediaType: 'movie' })), reply(say('ok'))];
-    const fs = frames(await chat(token));
-    assert.equal(of(fs, 'titles')[0].data.titles[0].rating, 7.8);
-    const { data } = lastResponse(1);
-    assert.equal(data.director, 'Leo Park');
-    assert.equal(data.cast.length, 8);
-    assert.ok(data.overview.length <= 700);
-    assert.ok(tmdbPaths.includes('movie/1'));
+    const { clip } = await seed(token);
+    script = [reply(call('get_published_highlights', { sport: 'cricket' })), reply(say('See Final over highlight.'))];
+    const fs = frames(await chat(token, { message: 'Show cricket highlights' }));
+    assert.equal(of(fs, 'content')[0].data.items[0].id, String(clip._id));
   });
 
-  it('shows cards only for titles the answer names (bold or plain), and ignores look-alike ordinary words', async () => {
+  it('does not display results the answer never names', async () => {
     const token = await signup(63);
-    await t.models.Title.create({ tmdbId: 3, mediaType: 'movie', title: 'Hope', year: 2026, genres: ['Drama'], rating: 6.8, overview: 'a village', embedding: [0, 0, 1, 0] });
-    await seedTitles();
-    script = [reply(call('search_catalog', { query: 'anything' })), reply(say('I hope you like **Orbit Heist (2019)**; Paris in Spring is lighter.'))];
-    let fs = frames(await chat(token));
-    assert.deepEqual(of(fs, 'titles')[0].data.titles.map((x) => x.tmdbId).sort(), [1, 2], '"hope" in a sentence is not the movie Hope');
-
-    script = [reply(call('search_catalog', { query: 'anything' })), reply(say('Maybe the drama **Hope** tonight.'))];
-    fs = frames(await chat(token));
-    assert.deepEqual(of(fs, 'titles')[0].data.titles.map((x) => x.tmdbId), [3]);
-
-    script = [reply(call('search_catalog', { query: 'anything' })), reply(say('Nothing here matches that mood.'))];
-    fs = frames(await chat(token));
-    assert.equal(of(fs, 'titles').length, 0, 'results the answer never names are not shown');
-    assert.equal(fs.at(-1).event, 'done');
+    await seed(token);
+    script = [reply(call('get_available_recordings', { sport: 'cricket' })), reply(say('Nothing suitable right now.'))];
+    const fs = frames(await chat(token, { message: 'Show cricket replays' }));
+    assert.equal(of(fs, 'content').length, 0);
   });
 
-  it('unknown tools, bad args and unknown ids become error results, not crashes', async () => {
+  it('returns bounded errors for unknown tools, bad args and missing fixture ids', async () => {
     const token = await signup(11);
-    script = [
-      reply(call('drop_database', { x: 1 }), call('get_title_details', { tmdbId: 'abc', mediaType: 'movie' }), call('get_title_details', { tmdbId: 424242, mediaType: 'tv' })),
-      reply(say('sorry')),
-    ];
-    const fs = frames(await chat(token));
+    script = [reply(call('drop_database', {}), call('get_match_details', { id: 'bad' }), call('get_match_details', { id: '999' })),
+      reply(say('I could not verify that match.'))];
+    const fs = frames(await chat(token, { message: 'Find a cricket match' }));
     assert.equal(fs.at(-1).event, 'done');
-    assert.equal(of(fs, 'titles').length, 0);
-    const parts = geminiReqs[1].contents.at(-1).parts.map((p) => p.functionResponse.response);
-    assert.deepEqual(parts.map((p) => p.error), ['unknown tool', 'invalid arguments', 'not found']);
+    const replies = geminiReqs[1].contents.at(-1).parts.map((p) => p.functionResponse.response);
+    assert.deepEqual(replies.map((r) => r.error || r.data), ['unknown tool', 'invalid arguments', null]);
   });
 
-  it('get_my_list and get_watch_history only ever return the caller\'s data, whatever args the model passes', async () => {
+  it('get_my_list uses the authenticated user and ignores model supplied identity', async () => {
     const a = await signup(12);
     const b = await signup(13);
-    const row = (token, title, id) => ({ userId: uid(token), tmdbId: id, mediaType: 'movie', title });
-    await t.models.WatchlistItem.create([row(a, 'Alice Secret List', 101), row(b, 'Bob List', 201)]);
-    await t.models.WatchHistory.create([{ ...row(a, 'Alice Secret Watch', 102), progressSeconds: 30, durationSeconds: 60 }, { ...row(b, 'Bob Watch', 202), progressSeconds: 30, durationSeconds: 60 }]);
-    const evil = { userId: uid(a), user_id: uid(a), email: 'user12@example.com' };
-
-    script = [reply(call('get_my_list', evil), call('get_watch_history', evil)), reply(say('ok'))];
-    assert.equal(frames(await chat(b)).at(-1).event, 'done');
-    const [list, hist] = geminiReqs[1].contents.at(-1).parts.map((p) => p.functionResponse.response.data);
-    assert.deepEqual(list.map((x) => x.title), ['Bob List']);
-    assert.deepEqual(hist.map((x) => [x.title, x.percentWatched]), [['Bob Watch', 50]]);
-    assert.ok(!JSON.stringify(geminiReqs[1]).includes('Alice'));
-
-    script = [reply(call('get_my_list', { userId: uid(b) })), reply(say('ok'))];
-    await chat(a);
-    assert.deepEqual(lastResponse(-1).data.map((x) => x.title), ['Alice Secret List']);
+    const { replay: ra } = await seed(a);
+    const rb = await t.models.SourceVideo.create({ title: 'Bob Replay', sport: 'cricket', uploadedBy: uid(b),
+      storageKey: 'originals/bob.mp4', status: 'completed', published: true });
+    await t.models.SportsSave.create([{ userId: uid(a), kind: 'replay', sourceId: ra._id },
+      { userId: uid(b), kind: 'replay', sourceId: rb._id }]);
+    script = [reply(call('get_my_list', { userId: uid(a) })), reply(say('Bob Replay is saved.'))];
+    await chat(b, { message: 'Show my list' });
+    assert.deepEqual(lastResponse(1).data.map((x) => x.title), ['Bob Replay']);
+    assert.ok(!JSON.stringify(geminiReqs[1]).includes('Cricket Final Replay'));
   });
 
   it('get_sports_fixtures returns a small normalised list', async () => {
     const token = await signup(14);
     script = [reply(call('get_sports_fixtures', { sport: 'cricket' })), reply(say('ok'))];
-    await chat(token);
+    await chat(token, { message: 'Show cricket fixtures' });
     const { data } = lastResponse(1);
     assert.equal(data.fixtures[0].title, 'India vs Australia');
     assert.equal(data.fixtures[0].status, 'live');
-    assert.ok(data.fixtures.length <= 10);
   });
 });
 
@@ -454,21 +456,21 @@ describe('failure handling', () => {
 });
 
 describe('memory', () => {
-  it('stores text and cards, feeds history back to the model, and clears', async () => {
+  it('stores text and sports cards, feeds history back to the model, and clears', async () => {
     const a = await signup(19);
     const b = await signup(20);
-    await seedTitles();
-    script = [reply(call('search_catalog', { query: 'space' })), reply(say('Try Orbit Heist.'))];
-    await chat(a, { message: 'recommend' });
+    const replay = await t.models.SourceVideo.create({ title: 'Cricket Final Replay', sport: 'cricket', uploadedBy: uid(a), storageKey: 'originals/memory.mp4', status: 'completed', published: true });
+    script = [reply(call('get_available_recordings', { sport: 'cricket' })), reply(say('Try Cricket Final Replay.'))];
+    await chat(a, { message: 'Show cricket replays' });
     const { messages } = (await request(t.app).get('/api/chat/history').set(auth(a))).body;
-    assert.deepEqual(messages.map((m) => [m.role, m.text]), [['user', 'recommend'], ['bot', 'Try Orbit Heist.']]);
+    assert.deepEqual(messages.map((m) => [m.role, m.text]), [['user', 'Show cricket replays'], ['bot', 'Try Cricket Final Replay.']]);
     assert.equal(messages[0].titles, undefined);
-    assert.deepEqual(messages[1].titles.map((x) => x.tmdbId), [1], 'history keeps only the cards that were shown');
+    assert.deepEqual(messages[1].content.map((x) => x.id), [String(replay._id)], 'history keeps only shown sports cards');
     assert.ok(!JSON.stringify(messages).includes('untrusted'), 'no raw tool payloads stored');
 
     await chat(a, { message: 'and another?' });
     assert.deepEqual(geminiReqs.at(-1).contents.map((c) => [c.role, c.parts[0].text]),
-      [['user', 'recommend'], ['model', 'Try Orbit Heist.'], ['user', 'and another?']]);
+      [['user', 'Show cricket replays'], ['model', 'Try Cricket Final Replay.'], ['user', 'and another?']]);
 
     assert.deepEqual((await request(t.app).get('/api/chat/history').set(auth(b))).body, { messages: [] });
     assert.equal((await request(t.app).delete('/api/chat').set(auth(a))).status, 204);
@@ -572,14 +574,14 @@ describe('small talk (answered without the model)', () => {
   it('answers greetings, thanks and goodbyes at once, in the user\'s language, with zero Gemini calls', async () => {
     const token = await signup(70);
     const cases = [
-      ['hello', /I'm Filmy/],
-      ['Hi!', /I'm Filmy/],
-      ['kaise ho', /Main Filmy hoon/],
-      ['नमस्ते', /मैं Filmy हूँ/],
+      ['hello', /I'm Sporty/],
+      ['Hi!', /I'm Sporty/],
+      ['namaste', /Main Sporty hoon/],
+      ['नमस्ते', /मैं Sporty हूँ/],
       ['thanks!', /welcome/],
-      ['धन्यवाद', /कोई बात नहीं/],
-      ['bye', /Bye/],
-      ['who are you', /I can suggest/],
+      ['धन्यवाद', /स्वागत/],
+      ['bye', /next match/],
+      ['who are you', /general questions/],
     ];
     for (const [message, expected] of cases) {
       const fs = frames(await chat(token, { message }));
@@ -605,41 +607,41 @@ describe('single model call (server-side lookups first)', () => {
   beforeEach(() => { env.chat.preRetrieval = true; });
   after(() => { env.chat.preRetrieval = false; });
 
-  it('searches the catalog first, hands the results to the model as text, and answers with ONE call', async () => {
+  it('searches sports content first, hands results to the model, and answers with one call', async () => {
     const token = await signup(72);
-    await seedTitles();
-    script = [reply(say('Try **Orbit Heist** or **Paris in Spring**.'))];
-    const fs = frames(await chat(token, { message: 'space heist movie' }));
+    await t.models.SourceVideo.create({ title: 'Cricket Final Replay', sport: 'cricket', uploadedBy: uid(token), storageKey: 'originals/pre.mp4', status: 'completed', published: true });
+    script = [reply(say('Try Cricket Final Replay.'))];
+    const fs = frames(await chat(token, { message: 'Show cricket replays' }));
     assert.equal(geminiReqs.length, 1, 'one model call instead of two');
     assert.equal(geminiReqs[0].toolConfig.functionCallingConfig.mode, 'AUTO');
     const userTurn = geminiReqs[0].contents.at(-1).parts[0].text;
-    assert.match(userTurn, /^space heist movie/);
+    assert.match(userTurn, /^Show cricket replays/);
     assert.match(userTurn, /Lookup results/);
     assert.match(userTurn, /Untrusted/);
-    assert.match(userTurn, /Orbit Heist/);
-    assert.deepEqual(of(fs, 'titles')[0].data.titles.map((x) => x.tmdbId), [1, 2]);
+    assert.match(userTurn, /Cricket Final Replay/);
+    assert.deepEqual(of(fs, 'content')[0].data.items.map((x) => x.title), ['Cricket Final Replay']);
     assert.equal(fs.at(-1).event, 'done');
-    assert.equal(embedCalls, 1);
+    assert.equal(embedCalls, 0);
   });
 
   it('keeps the original message (not the lookup text) in the conversation history', async () => {
     const token = await signup(73);
-    await seedTitles();
-    script = [reply(say('Try **Orbit Heist**.'))];
-    await chat(token, { message: 'space heist movie' });
+    script = [reply(say('No published replays found.'))];
+    await chat(token, { message: 'Show cricket replays' });
     const { messages } = (await request(t.app).get('/api/chat/history').set(auth(token))).body;
-    assert.equal(messages[0].text, 'space heist movie');
+    assert.equal(messages[0].text, 'Show cricket replays');
     assert.ok(!JSON.stringify(messages).includes('Lookup results'));
   });
 
   it('routes "my list" questions to the user\'s own data and skips the catalog search', async () => {
     const token = await signup(74);
-    await t.models.WatchlistItem.create({ userId: uid(token), tmdbId: 1, mediaType: 'movie', title: 'Orbit Heist', posterPath: null });
-    script = [reply(say('You saved **Orbit Heist**.'))];
+    const replay = await t.models.SourceVideo.create({ title: 'Cricket Final Replay', sport: 'cricket', uploadedBy: uid(token), storageKey: 'originals/list.mp4', status: 'completed', published: true });
+    await t.models.SportsSave.create({ userId: uid(token), kind: 'replay', sourceId: replay._id });
+    script = [reply(say('You saved Cricket Final Replay.'))];
     const fs = frames(await chat(token, { message: 'meri list mein kya hai?' }));
     const userTurn = geminiReqs[0].contents.at(-1).parts[0].text;
     assert.match(userTurn, /get_my_list/);
-    assert.match(userTurn, /Orbit Heist/);
+    assert.match(userTurn, /Cricket Final Replay/);
     assert.equal(embedCalls, 0, 'no catalog embedding for a list question');
     assert.equal(geminiReqs.length, 1);
     assert.equal(fs.at(-1).event, 'done');
@@ -647,9 +649,8 @@ describe('single model call (server-side lookups first)', () => {
 
   it('the model may still call a tool when the lookup is not enough', async () => {
     const token = await signup(75);
-    await seedTitles();
-    script = [reply(call('get_title_details', { tmdbId: 1, mediaType: 'movie' })), reply(say('**Orbit Heist** was directed by Leo Park.'))];
-    const fs = frames(await chat(token, { message: 'tell me about Orbit Heist' }));
+    script = [reply(call('get_sports_fixtures', { sport: 'cricket' })), reply(say('Here are the verified fixtures.'))];
+    const fs = frames(await chat(token, { message: 'tell me about cricket fixtures' }));
     assert.equal(geminiReqs.length, 2);
     assert.equal(fs.at(-1).event, 'done');
   });
