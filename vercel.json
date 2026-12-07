@@ -20,6 +20,15 @@
       ]
     },
     {
+      "source": "/api/media/:path*",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        }
+      ]
+    },
+    {
       "source": "/api/(.*)",
       "headers": [
         {

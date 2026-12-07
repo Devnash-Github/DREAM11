@@ -33,7 +33,15 @@ test('local storage validates magic bytes, size, keys and HTTP ranges', async ()
     await assert.rejects(media.receiveUpload(large, key, { mimeType: 'video/mp4', maxBytes: 10 }), { status: 413 });
     const good = Object.assign(Readable.from(valid), { headers: {} });
     assert.equal((await media.receiveUpload(good, key, { mimeType: 'video/mp4', maxBytes: 1000 })).bytes, valid.length);
-    assert.equal((await request(app).get('/media').set('Range', 'bytes=0-9')).status, 206);
+    for (const [start, end] of [[0, 9], [100, 109]]) {
+      const range = await request(app).get('/media').set('Range', `bytes=${start}-${end}`);
+      assert.equal(range.status, 206);
+      assert.equal(range.headers['content-range'], `bytes ${start}-${end}/${valid.length}`);
+      assert.equal(range.headers['content-length'], String(end - start + 1));
+      assert.equal(range.headers['accept-ranges'], 'bytes');
+      assert.equal(range.headers['vercel-cdn-cache-control'], 'no-store');
+      assert.deepEqual(range.body, valid.subarray(start, end + 1));
+    }
     assert.equal((await request(app).get('/media').set('Range', 'bytes=9999-')).status, 416);
     assert.equal((await request(app).head('/media')).headers['content-length'], String(valid.length));
     await media.removeKey(key);

@@ -143,6 +143,7 @@ export async function sendKey(req, res, key, { cache = 'private, max-age=300' } 
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Accept-Ranges': 'bytes',
     'Cache-Control': cache,
+    'Vercel-CDN-Cache-Control': 'no-store',
     'Last-Modified': st.mtime.toUTCString(),
     'X-Content-Type-Options': 'nosniff',
     'Cross-Origin-Resource-Policy': 'cross-origin', // <video>/<img> on the frontend origin may load it
