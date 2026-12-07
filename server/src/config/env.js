@@ -35,6 +35,8 @@ export const env = {
   accessTtl: Number(e.ACCESS_TTL_SECONDS) || 900,
   refreshTtlDays: Number(e.REFRESH_TTL_DAYS) || 30,
   google: { clientId: e.GOOGLE_CLIENT_ID, clientSecret: e.GOOGLE_CLIENT_SECRET },
+  // Optional AWS S3 bucket for avatar uploads. Video media uses env.media.mode separately.
+  aws: { region: e.AWS_REGION || undefined, bucket: e.S3_BUCKET || '' },
   tmdb: { key: e.TMDB_API_KEY, baseUrl: e.TMDB_BASE_URL || 'https://api.themoviedb.org/3' },
   // RAG chatbot. All optional: without GEMINI_API_KEY the chatbot features report "not configured".
   gemini: {

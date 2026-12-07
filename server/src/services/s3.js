@@ -2,7 +2,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../config/env.js';
 
-export const s3Enabled = Boolean(env.aws.bucket);
+export const s3Enabled = Boolean(env.aws?.bucket);
 // Credentials come from the default AWS chain (env vars, ~/.aws, or IAM role).
 const client = s3Enabled ? new S3Client({ region: env.aws.region }) : null;
 
