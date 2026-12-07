@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-// Dev: Vite proxies /api to the backend. Prod: set VITE_API_URL to the API origin + /api.
-export const API_URL = import.meta.env.VITE_API_URL || '/api';
+// Keep browser API and OAuth requests on this site's origin. Vite and Vercel proxy /api.
+export const API_URL = '/api';
 
 let accessToken = null;
 export const setAccessToken = (token) => { accessToken = token; };

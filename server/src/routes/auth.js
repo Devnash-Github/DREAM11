@@ -63,7 +63,7 @@ router.post('/login', loginLimit, asyncHandler(async (req, res) => {
 // ── Google OAuth (authorization code + PKCE) ────────────────────────────────
 const googleClient = () => {
   if (!env.google.clientId || !env.google.clientSecret) throw new AppError(501, 'Google login is not configured');
-  return new OAuth2Client(env.google.clientId, env.google.clientSecret, `${env.apiUrl}/api/auth/google/callback`);
+  return new OAuth2Client(env.google.clientId, env.google.clientSecret, `${env.frontendUrl}/api/auth/google/callback`);
 };
 
 async function beginGoogle(res, linkUserId = null) {

@@ -28,7 +28,6 @@ export const env = {
   // Number of reverse proxies in front of the API (0 = none). Trusting X-Forwarded-For when
   // there is no proxy would let anyone spoof their IP and dodge the rate limiter.
   trustProxy: Number(e.TRUST_PROXY) || 0,
-  apiUrl: (e.API_URL || 'http://localhost:4000').replace(/\/+$/, ''), // no trailing slash: it is joined with /api/...
   mongoUri: e.MONGODB_URI,
   redisUrl: e.REDIS_URL,
   jwtSecret: e.JWT_ACCESS_SECRET,

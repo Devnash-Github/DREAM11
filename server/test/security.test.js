@@ -69,6 +69,8 @@ describe('account safety', () => {
       const response = await request(t.app).post(path).set(auth(accessToken)).send({ password: 'password123' });
       assert.equal(response.status, 200);
       assert.match(response.body.authorizationUrl, /^https:\/\/accounts\.google\.com\//);
+      const authorization = new URL(response.body.authorizationUrl);
+      assert.equal(authorization.searchParams.get('redirect_uri'), 'http://localhost:5173/api/auth/google/callback');
       assert.equal((await t.models.User.findOne({ email: 'user24@example.com' })).googleId, undefined);
     } finally { Object.assign(env.google, previous); }
   });

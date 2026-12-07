@@ -86,8 +86,8 @@ The catalog (movies and series from TMDB) is embedded with Gemini and stored in 
 
 ## Production notes
 - `NODE_ENV=production`, HTTPS required (refresh cookie is `Secure; SameSite=None`).
-- Set `API_URL`, `FRONTEND_URL`, and add `${API_URL}/api/auth/google/callback` to the Google OAuth client.
-- Frontend: set `VITE_API_URL=https://<api-host>/api`.
+- Set `FRONTEND_URL=https://dream-11-omega.vercel.app` on Render. The OAuth callback is derived from that value: `https://dream-11-omega.vercel.app/api/auth/google/callback`. Register that exact URI in Google Cloud Console. `API_URL` is no longer used for the callback.
+- The frontend always calls relative `/api`; Vercel must rewrite `/api/:path*` to `https://dream11-backend-qpjk.onrender.com/api/:path*`. Remove any `VITE_API_URL` setting from Vercel. Both OAuth initiation and callback must pass through the Vercel origin so the refresh cookie is first-party.
 
 ## Chatbot (phase 2): "Filmy" chat API
 Streaming chat over Server-Sent Events, backed by Gemini function calling. All routes need `Authorization: Bearer <accessToken>`.

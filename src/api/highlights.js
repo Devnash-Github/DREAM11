@@ -2,8 +2,7 @@
 // so auth headers and the refresh-on-401 interceptor apply to the admin calls automatically.
 import { api, API_URL } from './client';
 
-// Media URLs from the API are origin-relative ("/api/media/..."). In dev Vite proxies /api; in production
-// VITE_API_URL points at the API origin, so prefix that origin.
+// Media URLs from the API are origin-relative ("/api/media/...") and use the same proxy.
 const API_ORIGIN = API_URL.replace(/\/api\/?$/, '');
 export const mediaUrl = (path) => (path ? `${API_ORIGIN}${path}` : null);
 

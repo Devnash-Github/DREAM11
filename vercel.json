@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://jiohotstar-clone.onrender.com/api/:path*"
+      "destination": "https://dream11-backend-qpjk.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",

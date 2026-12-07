@@ -128,7 +128,7 @@ Copy `server/.env.example` to `server/.env` (existing `.env` files are never ove
 | `UPLOAD_TIMEOUT_MINUTES` | 120 | HTTP timeout for large uploads |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | `ffmpeg` / `ffprobe` | Binaries |
 
-Frontend: `VITE_API_URL` only for production builds (dev uses the Vite proxy).
+Frontend API requests use `/api` on the current origin. Vite proxies it locally; Vercel rewrites it to the Render backend in production. Remove any old `VITE_API_URL` setting from Vercel; it is no longer read. For Google OAuth, set the backend's `FRONTEND_URL` to the exact Vercel origin and register `<FRONTEND_URL>/api/auth/google/callback` in Google Cloud Console.
 
 ## Start everything (PowerShell, three terminals)
 
